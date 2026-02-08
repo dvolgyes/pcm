@@ -6,7 +6,6 @@ from pathlib import Path
 
 
 class SourceLevel(Enum):
-
     """Source levels for hook file directories."""
 
     CENTRAL = "central"
@@ -25,7 +24,6 @@ class SourceLevel(Enum):
 
 @dataclass(frozen=True)
 class HookFile:
-
     """A single hook file from one of the three source levels."""
 
     path: Path
@@ -38,7 +36,6 @@ class HookFile:
 
 @dataclass(frozen=True)
 class ResolvedHook:
-
     """Final resolved hook after layered override processing."""
 
     name: str  # full stem

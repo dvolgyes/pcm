@@ -8,8 +8,8 @@ repos:
   rev: v0.15.0
   hooks:
     - id: ruff-check
-      args: ["--fix", "--ignore=D104,D417,D211,D212", "--exclude", 'tests/', '--extend-select=ANN,YTT,ASYNC,C4,T20,RET,SIM,PTH,FLY,NPY,PD,N,D,UP,FURB,RUF']
-#    - id: ruff-format
+      args: ["--fix", "--exclude", 'tests/', '--extend-select=ANN,YTT,ASYNC,C4,T20,RET,SIM,PTH,FLY,NPY,PD,N,UP,FURB,RUF']
+    - id: ruff-format
 
 - repo: https://github.com/pre-commit/pre-commit-hooks
   rev: v6.0.0
