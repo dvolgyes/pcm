@@ -159,7 +159,8 @@ def find_hook_proposals(
             )
         )
 
-    results.sort(key=lambda r: extract_repo_slug(r.repo_url))
+    # Sort repos by total hits (sum of hook counts) descending
+    results.sort(key=lambda r: sum(h.count for h in r.hooks), reverse=True)
     return results
 
 

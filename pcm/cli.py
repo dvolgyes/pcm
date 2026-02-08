@@ -432,18 +432,22 @@ def propose(
         logger.info("No proposals found.")
         return
 
-    for rp in repo_proposals:
+    for proposal_num, rp in enumerate(repo_proposals, 1):
         existing_ids = load_existing_hook_ids(rp.target_path)
+        total_hooks = len(rp.hooks)
 
-        # Per-hook prompts
+        # Per-hook prompts (hooks already sorted alphabetically)
         accepted_hooks: list[dict] = []
+        hook_index = 0
         for hp in rp.hooks:
             if hp.hook_id in existing_ids:
                 logger.info(f"  Already exists: {hp.hook_id} in {rp.target_path.name}")
                 continue
 
+            hook_index += 1
             logger.info(
-                f"  Proposal: {hp.hook_id} ({hp.repo_url}) "
+                f"  Proposal #{proposal_num}: {hp.hook_id}, "
+                f"{hook_index} of {total_hooks}, ({hp.repo_url}) "
                 f"— found in {hp.count} repos, best rev: {hp.best_rev}"
             )
 
