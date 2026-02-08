@@ -13,6 +13,7 @@ from pcm.hooks import collect_hooks, validate_hooks
 from pcm.models import HookFile, SourceLevel
 from pcm.renderer import render_hooks, write_config
 from pcm.resolver import resolve_hooks
+from pcm.propose import find_proposals
 from pcm.simplify import find_redundant_hooks
 from pcm.updater import fetch_latest_tag, update_rev_in_file
 
@@ -335,3 +336,112 @@ def simplify(
             else:
                 h.path.unlink()
                 logger.info(f"  Removed: {h.path}")
+
+
+@cli.command()
+@click.option(
+    "--config",
+    "config_dir",
+    type=click.Path(exists=True),
+    required=True,
+    help="Central hooks directory (where proposals are written).",
+)
+@click.option(
+    "--root",
+    type=click.Path(exists=True),
+    default=".",
+    help="Root directory to scan for repos.",
+)
+@click.option(
+    "-r",
+    "--recursive",
+    is_flag=True,
+    default=False,
+    help="Include nested repos.",
+)
+@click.option(
+    "--accept-all",
+    is_flag=True,
+    default=False,
+    help="Accept all proposals without prompting.",
+)
+@click.option(
+    "--min-count",
+    type=int,
+    default=3,
+    help="Minimum occurrences to trigger a proposal.",
+)
+def propose(
+    config_dir: str,
+    root: str,
+    recursive: bool,
+    accept_all: bool,
+    min_count: int,
+) -> None:
+    """Propose promoting common hooks to central config."""
+    root_path = Path(root)
+    config_path = Path(config_dir)
+
+    repos = find_git_repos(root_path, recursive=recursive)
+    if not repos:
+        logger.warning("No git repos found.")
+        return
+
+    # Collect hook content from each repo (project, local, and existing config)
+    repo_contents: dict[str, list[str]] = {}
+    for repo in repos:
+        contents: list[str] = []
+
+        # Collect from project-level hook files
+        project_hooks = collect_hooks(
+            repo / ".pre-commit-config.d", SourceLevel.PROJECT
+        )
+        for h in project_hooks:
+            if not h.is_disable:
+                contents.append(h.content)
+
+        # Collect from local-level hook files
+        local_hooks = collect_hooks(
+            repo / ".pre-commit-local-config.d", SourceLevel.LOCAL
+        )
+        for h in local_hooks:
+            if not h.is_disable:
+                contents.append(h.content)
+
+        # Collect from existing .pre-commit-config.yaml
+        config_file = repo / ".pre-commit-config.yaml"
+        if config_file.is_file():
+            contents.append(config_file.read_text())
+
+        if contents:
+            repo_contents[str(repo)] = contents
+
+    if not repo_contents:
+        logger.info("No hook content found in any repo.")
+        return
+
+    proposals = find_proposals(repo_contents, config_path, min_count=min_count)
+    if not proposals:
+        logger.info("No proposals found.")
+        return
+
+    for proposal in proposals:
+        if proposal.already_exists:
+            logger.info(
+                f"  Already exists: {proposal.target_path} "
+                f"(hook: {proposal.hook_id}, {proposal.count} repos)"
+            )
+            continue
+
+        logger.info(
+            f"  Proposal: {proposal.hook_id} ({proposal.repo_url}) "
+            f"— found in {proposal.count} repos, best rev: {proposal.best_rev}"
+        )
+
+        if accept_all or click.confirm(
+            f"  Accept proposal for {proposal.hook_id}?", default=True
+        ):
+            proposal.target_path.write_text(proposal.content)
+            logger.info(f"  Wrote: {proposal.target_path}")
+        else:
+            logger.info(f"  Skipped: {proposal.hook_id}")

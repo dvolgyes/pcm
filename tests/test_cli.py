@@ -242,6 +242,155 @@ class TestRecursiveFlag:
         assert result.output.count("---") >= 2
 
 
+class TestProposeCommand:
+    def test_propose_writes_proposal(self, tmp_path: Path) -> None:
+        central = tmp_path / "central"
+        central.mkdir()
+
+        for i in range(3):
+            repo = _make_repo(tmp_path / f"repo{i}", with_config_d=True)
+            _write_hook(repo / ".pre-commit-config.d", "050_ruff.yaml", SAMPLE_HOOK)
+
+        runner = CliRunner()
+        result = runner.invoke(
+            cli,
+            [
+                "propose",
+                "--config",
+                str(central),
+                "--root",
+                str(tmp_path),
+                "--accept-all",
+            ],
+        )
+        assert result.exit_code == 0
+        assert (central / "999_detected_ruff.yaml").is_file()
+
+    def test_propose_no_repos(self, tmp_path: Path) -> None:
+        central = tmp_path / "central"
+        central.mkdir()
+        runner = CliRunner()
+        result = runner.invoke(
+            cli, ["propose", "--config", str(central), "--root", str(tmp_path)]
+        )
+        assert result.exit_code == 0
+
+    def test_propose_below_threshold(self, tmp_path: Path) -> None:
+        central = tmp_path / "central"
+        central.mkdir()
+
+        for i in range(2):
+            repo = _make_repo(tmp_path / f"repo{i}", with_config_d=True)
+            _write_hook(repo / ".pre-commit-config.d", "050_ruff.yaml", SAMPLE_HOOK)
+
+        runner = CliRunner()
+        result = runner.invoke(
+            cli,
+            [
+                "propose",
+                "--config",
+                str(central),
+                "--root",
+                str(tmp_path),
+                "--accept-all",
+            ],
+        )
+        assert result.exit_code == 0
+        assert not (central / "999_detected_ruff.yaml").exists()
+
+    def test_propose_skips_existing(self, tmp_path: Path) -> None:
+        central = tmp_path / "central"
+        central.mkdir()
+        (central / "999_detected_ruff.yaml").write_text("existing")
+
+        for i in range(3):
+            repo = _make_repo(tmp_path / f"repo{i}", with_config_d=True)
+            _write_hook(repo / ".pre-commit-config.d", "050_ruff.yaml", SAMPLE_HOOK)
+
+        runner = CliRunner()
+        result = runner.invoke(
+            cli,
+            [
+                "propose",
+                "--config",
+                str(central),
+                "--root",
+                str(tmp_path),
+                "--accept-all",
+            ],
+        )
+        assert result.exit_code == 0
+        # Original content should be preserved
+        assert (central / "999_detected_ruff.yaml").read_text() == "existing"
+
+    def test_propose_interactive_reject(self, tmp_path: Path) -> None:
+        central = tmp_path / "central"
+        central.mkdir()
+
+        for i in range(3):
+            repo = _make_repo(tmp_path / f"repo{i}", with_config_d=True)
+            _write_hook(repo / ".pre-commit-config.d", "050_ruff.yaml", SAMPLE_HOOK)
+
+        runner = CliRunner()
+        result = runner.invoke(
+            cli,
+            ["propose", "--config", str(central), "--root", str(tmp_path)],
+            input="n\n",
+        )
+        assert result.exit_code == 0
+        assert not (central / "999_detected_ruff.yaml").exists()
+
+    def test_propose_reads_existing_config_yaml(self, tmp_path: Path) -> None:
+        central = tmp_path / "central"
+        central.mkdir()
+
+        # Repos with existing .pre-commit-config.yaml (not .d/ files)
+        for i in range(3):
+            repo = _make_repo(tmp_path / f"repo{i}")
+            config = repo / ".pre-commit-config.yaml"
+            config.write_text(f"repos:\n{SAMPLE_HOOK}")
+
+        runner = CliRunner()
+        result = runner.invoke(
+            cli,
+            [
+                "propose",
+                "--config",
+                str(central),
+                "--root",
+                str(tmp_path),
+                "--accept-all",
+            ],
+        )
+        assert result.exit_code == 0
+        assert (central / "999_detected_ruff.yaml").is_file()
+
+    def test_propose_custom_min_count(self, tmp_path: Path) -> None:
+        central = tmp_path / "central"
+        central.mkdir()
+
+        for i in range(2):
+            repo = _make_repo(tmp_path / f"repo{i}", with_config_d=True)
+            _write_hook(repo / ".pre-commit-config.d", "050_ruff.yaml", SAMPLE_HOOK)
+
+        runner = CliRunner()
+        result = runner.invoke(
+            cli,
+            [
+                "propose",
+                "--config",
+                str(central),
+                "--root",
+                str(tmp_path),
+                "--accept-all",
+                "--min-count",
+                "2",
+            ],
+        )
+        assert result.exit_code == 0
+        assert (central / "999_detected_ruff.yaml").is_file()
+
+
 class TestLogging:
     def test_loglevel_option(self, tmp_path: Path) -> None:
         runner = CliRunner()
