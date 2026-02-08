@@ -138,6 +138,36 @@ class TestCheckInstallCommand:
         assert result.exit_code == 0
 
 
+class TestRecursiveFlag:
+    def test_check_install_skips_nested_by_default(self, tmp_path: Path) -> None:
+        outer = _make_repo(tmp_path / "outer")
+        _make_repo(outer / "inner")
+        runner = CliRunner()
+        result = runner.invoke(cli, ["check-install", "--root", str(tmp_path)])
+        assert result.exit_code == 0
+
+    def test_check_install_recursive(self, tmp_path: Path) -> None:
+        outer = _make_repo(tmp_path / "outer")
+        _make_repo(outer / "inner")
+        runner = CliRunner()
+        result = runner.invoke(cli, ["check-install", "-r", "--root", str(tmp_path)])
+        assert result.exit_code == 0
+
+    def test_render_recursive(self, tmp_path: Path) -> None:
+        outer = _make_repo(tmp_path / "outer", with_config_d=True)
+        _write_hook(outer / ".pre-commit-config.d", "050_ruff.yaml", SAMPLE_HOOK)
+        inner = _make_repo(outer / "inner", with_config_d=True)
+        _write_hook(inner / ".pre-commit-config.d", "050_ruff.yaml", SAMPLE_HOOK)
+        runner = CliRunner()
+        result = runner.invoke(
+            cli,
+            ["render", "--root", str(tmp_path), "--existing-only", "--dry-run", "-r"],
+        )
+        assert result.exit_code == 0
+        # Both repos should appear in dry-run output
+        assert result.output.count("---") >= 2
+
+
 class TestLogging:
     def test_loglevel_option(self, tmp_path: Path) -> None:
         runner = CliRunner()

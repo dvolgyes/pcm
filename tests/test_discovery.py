@@ -19,14 +19,6 @@ class TestFindGitRepos:
         repos = find_git_repos(tmp_path)
         assert repos == []
 
-    def test_nested_repos(self, tmp_path: Path) -> None:
-        self._make_repo(tmp_path / "outer")
-        self._make_repo(tmp_path / "outer" / "inner")
-        repos = find_git_repos(tmp_path)
-        names = {r.name for r in repos}
-        assert "outer" in names
-        assert "inner" in names
-
     def test_root_is_repo(self, tmp_path: Path) -> None:
         (tmp_path / ".git").mkdir()
         repos = find_git_repos(tmp_path)
@@ -43,3 +35,42 @@ class TestFindGitRepos:
         repos = find_git_repos(tmp_path, existing_only=True)
         assert len(repos) == 1
         assert repos[0].name == "with_config"
+
+    def test_shallow_skips_nested(self, tmp_path: Path) -> None:
+        self._make_repo(tmp_path / "outer")
+        self._make_repo(tmp_path / "outer" / "inner")
+        repos = find_git_repos(tmp_path)
+        assert len(repos) == 1
+        assert repos[0].name == "outer"
+
+    def test_recursive_finds_nested(self, tmp_path: Path) -> None:
+        self._make_repo(tmp_path / "outer")
+        self._make_repo(tmp_path / "outer" / "inner")
+        repos = find_git_repos(tmp_path, recursive=True)
+        names = {r.name for r in repos}
+        assert names == {"outer", "inner"}
+
+    def test_shallow_finds_deeply_nested_non_repo_dirs(self, tmp_path: Path) -> None:
+        """A repo two levels deep with no repo in between is still found."""
+        (tmp_path / "a" / "b").mkdir(parents=True)
+        self._make_repo(tmp_path / "a" / "b" / "repo")
+        repos = find_git_repos(tmp_path)
+        assert len(repos) == 1
+        assert repos[0].name == "repo"
+
+    def test_shallow_skips_sub_repos_but_keeps_siblings(self, tmp_path: Path) -> None:
+        self._make_repo(tmp_path / "parent_repo")
+        self._make_repo(tmp_path / "parent_repo" / "child_repo")
+        self._make_repo(tmp_path / "sibling_repo")
+        repos = find_git_repos(tmp_path)
+        names = {r.name for r in repos}
+        assert names == {"parent_repo", "sibling_repo"}
+
+    def test_recursive_with_existing_only(self, tmp_path: Path) -> None:
+        self._make_repo(tmp_path / "outer")
+        inner = tmp_path / "outer" / "inner"
+        self._make_repo(inner)
+        (inner / ".pre-commit-config.d").mkdir()
+        repos = find_git_repos(tmp_path, recursive=True, existing_only=True)
+        assert len(repos) == 1
+        assert repos[0].name == "inner"

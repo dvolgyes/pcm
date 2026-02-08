@@ -88,12 +88,16 @@ def cli(logfile: str | None, loglevel: str) -> None:
     help="Only repos with .pre-commit-config.d/.",
 )
 @click.option("--dry-run", is_flag=True, default=False, help="Print without writing.")
+@click.option(
+    "-r", "--recursive", is_flag=True, default=False, help="Include nested repos."
+)
 def render(
     config_dir: str | None,
     root: str,
     scan_all: bool,
     existing_only: bool,
     dry_run: bool,
+    recursive: bool,
 ) -> None:
     """Render .pre-commit-config.yaml for discovered repos."""
     root_path = Path(root)
@@ -106,7 +110,7 @@ def render(
         if not existing_only:
             scan_all = True
 
-    repos = find_git_repos(root_path, existing_only=existing_only)
+    repos = find_git_repos(root_path, existing_only=existing_only, recursive=recursive)
     if not repos:
         logger.warning("No git repos found.")
         return
@@ -176,6 +180,9 @@ def render(
 @click.option(
     "--local", "update_local", is_flag=True, default=False, help="Update local hooks."
 )
+@click.option(
+    "-r", "--recursive", is_flag=True, default=False, help="Include nested repos."
+)
 def update(
     config_dir: str | None,
     root: str,
@@ -183,6 +190,7 @@ def update(
     update_global: bool,
     update_project: bool,
     update_local: bool,
+    recursive: bool,
 ) -> None:
     """Update rev: fields to latest tags in hook files."""
     root_path = Path(root)
@@ -200,7 +208,7 @@ def update(
     if update_all or update_local:
         levels_to_update.add(SourceLevel.LOCAL)
 
-    repos = find_git_repos(root_path)
+    repos = find_git_repos(root_path, recursive=recursive)
     if not repos:
         logger.warning("No git repos found.")
         return
@@ -240,10 +248,16 @@ def update(
     default=".",
     help="Root directory to scan.",
 )
-def check_install(root: str) -> None:
+@click.option(
+    "-r", "--recursive", is_flag=True, default=False, help="Include nested repos."
+)
+def check_install(
+    root: str,
+    recursive: bool,
+) -> None:
     """Check which repos have pre-commit installed."""
     root_path = Path(root)
-    repos = find_git_repos(root_path)
+    repos = find_git_repos(root_path, recursive=recursive)
     if not repos:
         logger.warning("No git repos found.")
         return
