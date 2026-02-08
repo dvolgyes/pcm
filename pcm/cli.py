@@ -13,6 +13,7 @@ from pcm.hooks import collect_hooks, validate_hooks
 from pcm.models import HookFile, SourceLevel
 from pcm.renderer import render_hooks, write_config
 from pcm.resolver import resolve_hooks
+from pcm.simplify import find_redundant_hooks
 from pcm.updater import fetch_latest_tag, update_rev_in_file
 
 
@@ -181,6 +182,9 @@ def render(
     "--local", "update_local", is_flag=True, default=False, help="Update local hooks."
 )
 @click.option(
+    "--dry-run", is_flag=True, default=False, help="Show updates without writing."
+)
+@click.option(
     "-r", "--recursive", is_flag=True, default=False, help="Include nested repos."
 )
 def update(
@@ -190,6 +194,7 @@ def update(
     update_global: bool,
     update_project: bool,
     update_local: bool,
+    dry_run: bool,
     recursive: bool,
 ) -> None:
     """Update rev: fields to latest tags in hook files."""
@@ -233,12 +238,18 @@ def update(
                 if latest is None:
                     logger.debug(f"  No tag found for {repo_url}")
                     continue
-                if update_rev_in_file(hook.path, latest):
-                    logger.info(
-                        f"  Updated {hook.path.name}: {entry.get('rev')} -> {latest}"
-                    )
-                else:
+                current_rev = str(entry.get("rev", ""))
+                if current_rev == latest:
                     logger.debug(f"  {hook.path.name} already at {latest}")
+                    continue
+                if dry_run:
+                    logger.info(
+                        f"  Would update {hook.path.name}: {current_rev} -> {latest}"
+                    )
+                elif update_rev_in_file(hook.path, latest):
+                    logger.info(
+                        f"  Updated {hook.path.name}: {current_rev} -> {latest}"
+                    )
 
 
 @cli.command("check-install")
@@ -266,3 +277,61 @@ def check_install(
         installed = check_pre_commit_installed(repo)
         status = "installed" if installed else "MISSING"
         logger.info(f"{repo}: pre-commit hook {status}")
+
+
+@cli.command()
+@click.option(
+    "--config",
+    "config_dir",
+    type=click.Path(exists=True),
+    default=None,
+    help="Central hooks directory.",
+)
+@click.option(
+    "--root",
+    type=click.Path(exists=True),
+    default=".",
+    help="Root directory to scan for repos.",
+)
+@click.option(
+    "--dry-run", is_flag=True, default=False, help="Show what would be removed."
+)
+@click.option(
+    "-r", "--recursive", is_flag=True, default=False, help="Include nested repos."
+)
+def simplify(
+    config_dir: str | None,
+    root: str,
+    dry_run: bool,
+    recursive: bool,
+) -> None:
+    """Remove hook files that duplicate a more generic source level."""
+    root_path = Path(root)
+    config_path = Path(config_dir) if config_dir else None
+
+    repos = find_git_repos(root_path, existing_only=True, recursive=recursive)
+    if not repos:
+        logger.warning("No git repos found.")
+        return
+
+    for repo in repos:
+        logger.info(f"Processing: {repo}")
+        all_hooks = _collect_all_hooks(repo, config_path)
+
+        if not all_hooks:
+            logger.info(f"  Skipped (no hook files): {repo}")
+            continue
+
+        redundant = find_redundant_hooks(all_hooks)
+        if not redundant:
+            logger.info(f"  No redundant hooks in {repo}")
+            continue
+
+        for h in redundant:
+            if dry_run:
+                logger.info(
+                    f"  Would remove: {h.path} (duplicate of {h.name} at a more generic level)"
+                )
+            else:
+                h.path.unlink()
+                logger.info(f"  Removed: {h.path}")

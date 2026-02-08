@@ -110,6 +110,20 @@ class TestUpdateCommand:
             )
         assert result.exit_code == 0
 
+    def test_update_dry_run(self, tmp_path: Path) -> None:
+        repo = _make_repo(tmp_path / "repo", with_config_d=True)
+        _write_hook(repo / ".pre-commit-config.d", "050_ruff.yaml", SAMPLE_HOOK)
+
+        runner = CliRunner()
+        with patch("pcm.cli.fetch_latest_tag", return_value="v2.0.0"):
+            result = runner.invoke(
+                cli, ["update", "--root", str(tmp_path), "--project", "--dry-run"]
+            )
+        assert result.exit_code == 0
+        # File should NOT be changed
+        content = (repo / ".pre-commit-config.d" / "050_ruff.yaml").read_text()
+        assert "v1.0.0" in content
+
     def test_update_no_repos(self, tmp_path: Path) -> None:
         runner = CliRunner()
         result = runner.invoke(cli, ["update", "--root", str(tmp_path)])
@@ -136,6 +150,66 @@ class TestCheckInstallCommand:
         runner = CliRunner()
         result = runner.invoke(cli, ["check-install", "--root", str(tmp_path)])
         assert result.exit_code == 0
+
+
+class TestSimplifyCommand:
+    def test_simplify_dry_run(self, tmp_path: Path) -> None:
+        repo = _make_repo(tmp_path / "repo", with_config_d=True)
+        _write_hook(repo / ".pre-commit-config.d", "050_ruff.yaml", SAMPLE_HOOK)
+        local_d = repo / ".pre-commit-local-config.d"
+        _write_hook(local_d, "050_ruff.yaml", SAMPLE_HOOK)
+
+        runner = CliRunner()
+        result = runner.invoke(cli, ["simplify", "--root", str(tmp_path), "--dry-run"])
+        assert result.exit_code == 0
+        # File should still exist (dry run)
+        assert (local_d / "050_ruff.yaml").is_file()
+
+    def test_simplify_removes_duplicate(self, tmp_path: Path) -> None:
+        repo = _make_repo(tmp_path / "repo", with_config_d=True)
+        _write_hook(repo / ".pre-commit-config.d", "050_ruff.yaml", SAMPLE_HOOK)
+        local_d = repo / ".pre-commit-local-config.d"
+        _write_hook(local_d, "050_ruff.yaml", SAMPLE_HOOK)
+
+        runner = CliRunner()
+        result = runner.invoke(cli, ["simplify", "--root", str(tmp_path)])
+        assert result.exit_code == 0
+        # Local duplicate should be removed
+        assert not (local_d / "050_ruff.yaml").is_file()
+        # Project file should still exist
+        assert (repo / ".pre-commit-config.d" / "050_ruff.yaml").is_file()
+
+    def test_simplify_keeps_different_content(self, tmp_path: Path) -> None:
+        repo = _make_repo(tmp_path / "repo", with_config_d=True)
+        _write_hook(repo / ".pre-commit-config.d", "050_ruff.yaml", SAMPLE_HOOK)
+        local_d = repo / ".pre-commit-local-config.d"
+        _write_hook(local_d, "050_ruff.yaml", SAMPLE_HOOK.replace("v1.0.0", "v2.0.0"))
+
+        runner = CliRunner()
+        result = runner.invoke(cli, ["simplify", "--root", str(tmp_path)])
+        assert result.exit_code == 0
+        # Both files should still exist (different content)
+        assert (local_d / "050_ruff.yaml").is_file()
+
+    def test_simplify_no_repos(self, tmp_path: Path) -> None:
+        runner = CliRunner()
+        result = runner.invoke(cli, ["simplify", "--root", str(tmp_path)])
+        assert result.exit_code == 0
+
+    def test_simplify_with_central(self, tmp_path: Path) -> None:
+        repo = _make_repo(tmp_path / "repo", with_config_d=True)
+        central = tmp_path / "central"
+        central.mkdir()
+        _write_hook(central, "100_ruff.yaml", SAMPLE_HOOK)
+        _write_hook(repo / ".pre-commit-config.d", "100_ruff.yaml", SAMPLE_HOOK)
+
+        runner = CliRunner()
+        result = runner.invoke(
+            cli, ["simplify", "--config", str(central), "--root", str(tmp_path)]
+        )
+        assert result.exit_code == 0
+        # Project duplicate should be removed
+        assert not (repo / ".pre-commit-config.d" / "100_ruff.yaml").is_file()
 
 
 class TestRecursiveFlag:
