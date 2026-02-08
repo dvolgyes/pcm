@@ -225,10 +225,15 @@ def update(
         return
 
     for repo in repos:
+        logger.info(f"Processing: {repo}")
         all_hooks = _collect_all_hooks(repo, config_path)
         yaml_hooks = [
             h for h in all_hooks if not h.is_disable and h.source in levels_to_update
         ]
+
+        if not yaml_hooks:
+            logger.info(f"  No hook files to update in {repo}")
+            continue
 
         for hook in yaml_hooks:
             yaml = YAML()
@@ -240,13 +245,17 @@ def update(
                 if not isinstance(entry, dict) or "repo" not in entry:
                     continue
                 repo_url = str(entry["repo"])
-                latest = fetch_latest_tag(repo_url)
-                if latest is None:
-                    logger.debug(f"  No tag found for {repo_url}")
+                if repo_url == "local":
+                    logger.debug(f"  Skipping local hook in {hook.path.name}")
                     continue
                 current_rev = str(entry.get("rev", ""))
+                logger.info(f"  Checking {hook.path.name}: {repo_url} ({current_rev})")
+                latest = fetch_latest_tag(repo_url)
+                if latest is None:
+                    logger.warning(f"  No tag found for {repo_url}")
+                    continue
                 if current_rev == latest:
-                    logger.debug(f"  {hook.path.name} already at {latest}")
+                    logger.info(f"  Already at latest: {latest}")
                     continue
                 if dry_run:
                     logger.info(

@@ -124,6 +124,25 @@ class TestUpdateCommand:
         content = (repo / ".pre-commit-config.d" / "050_ruff.yaml").read_text()
         assert "v1.0.0" in content
 
+    def test_update_skips_repo_local_entries(self, tmp_path: Path) -> None:
+        repo = _make_repo(tmp_path / "repo", with_config_d=True)
+        local_hook = (
+            "- repo: local\n"
+            "  hooks:\n"
+            "    - id: my-script\n"
+            "      name: my-script\n"
+            "      entry: ./my-script.sh\n"
+            "      language: script\n"
+        )
+        _write_hook(repo / ".pre-commit-config.d", "050_local.yaml", local_hook)
+
+        runner = CliRunner()
+        # fetch_latest_tag should never be called for repo: local
+        with patch("pcm.cli.fetch_latest_tag") as mock_fetch:
+            result = runner.invoke(cli, ["update", "--root", str(tmp_path)])
+        assert result.exit_code == 0
+        mock_fetch.assert_not_called()
+
     def test_update_no_repos(self, tmp_path: Path) -> None:
         runner = CliRunner()
         result = runner.invoke(cli, ["update", "--root", str(tmp_path)])
