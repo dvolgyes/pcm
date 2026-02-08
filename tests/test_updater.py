@@ -1,65 +1,58 @@
 from pathlib import Path
 from unittest.mock import MagicMock, patch
 
-import pytest
+import git as gitpython
 
-from pcm.updater import _fetch_github_latest_tag, fetch_latest_tag, update_rev_in_file
+from pcm.updater import _fetch_latest_tag_git, fetch_latest_tag, update_rev_in_file
 
 
 class TestFetchLatestTag:
-    def test_github_api(self) -> None:
-        with patch("pcm.updater._fetch_github_latest_tag", return_value="v2.0.0"):
-            result = fetch_latest_tag("https://github.com/astral-sh/ruff-pre-commit")
-            assert result == "v2.0.0"
+    def test_fetches_tag_via_git_ls_remote(self) -> None:
+        mock_git = MagicMock()
+        mock_git.ls_remote.return_value = (
+            "abc123\trefs/tags/v2.0.0\ndef456\trefs/tags/v1.0.0"
+        )
+        with patch("pcm.updater.gitpython.cmd.Git", return_value=mock_git):
+            result = _fetch_latest_tag_git(
+                "https://github.com/astral-sh/ruff-pre-commit"
+            )
+        assert result == "v2.0.0"
+        mock_git.ls_remote.assert_called_once_with(
+            "--tags",
+            "--sort=-v:refname",
+            "https://github.com/astral-sh/ruff-pre-commit",
+        )
 
-    def test_non_github_returns_none(self) -> None:
-        result = fetch_latest_tag("https://gitlab.com/some/repo")
+    def test_handles_annotated_tag_deref(self) -> None:
+        mock_git = MagicMock()
+        mock_git.ls_remote.return_value = "abc123\trefs/tags/v2.0.0^{}"
+        with patch("pcm.updater.gitpython.cmd.Git", return_value=mock_git):
+            result = _fetch_latest_tag_git("https://github.com/some/repo")
+        assert result == "v2.0.0"
+
+    def test_git_ls_remote_error_returns_none(self) -> None:
+        mock_git = MagicMock()
+        mock_git.ls_remote.side_effect = gitpython.GitCommandError("ls-remote", 128)
+        with patch("pcm.updater.gitpython.cmd.Git", return_value=mock_git):
+            result = _fetch_latest_tag_git("https://github.com/bad/repo")
         assert result is None
+
+    def test_empty_output_returns_none(self) -> None:
+        mock_git = MagicMock()
+        mock_git.ls_remote.return_value = ""
+        with patch("pcm.updater.gitpython.cmd.Git", return_value=mock_git):
+            result = _fetch_latest_tag_git("https://github.com/no-tags/repo")
+        assert result is None
+
+    def test_non_github_urls_are_supported(self) -> None:
+        mock_git = MagicMock()
+        mock_git.ls_remote.return_value = "abc123\trefs/tags/v3.0.0"
+        with patch("pcm.updater.gitpython.cmd.Git", return_value=mock_git):
+            result = fetch_latest_tag("https://gitlab.com/some/repo")
+        assert result == "v3.0.0"
 
     def test_local_repo_returns_none(self) -> None:
         result = fetch_latest_tag("local")
-        assert result is None
-
-    def test_falls_back_to_tags_api(self) -> None:
-        """When /releases/latest returns 404, fall back to /tags endpoint."""
-        release_resp = MagicMock()
-        release_resp.status_code = 404
-
-        tags_resp = MagicMock()
-        tags_resp.status_code = 200
-        tags_resp.json.return_value = [{"name": "v1.2.3"}]
-
-        with patch("pcm.updater.httpx.get") as mock_get:
-            mock_get.side_effect = [release_resp, tags_resp]
-            result = _fetch_github_latest_tag("pre-commit", "mirrors-mypy")
-
-        assert result == "v1.2.3"
-        assert mock_get.call_count == 2
-
-    def test_releases_api_succeeds_no_fallback(self) -> None:
-        """When /releases/latest succeeds, don't call /tags."""
-        release_resp = MagicMock()
-        release_resp.status_code = 200
-        release_resp.json.return_value = {"tag_name": "v2.0.0"}
-
-        with patch("pcm.updater.httpx.get", return_value=release_resp) as mock_get:
-            result = _fetch_github_latest_tag("astral-sh", "ruff-pre-commit")
-
-        assert result == "v2.0.0"
-        assert mock_get.call_count == 1
-
-    def test_both_apis_fail_returns_none(self) -> None:
-        """When both /releases/latest and /tags fail, return None."""
-        release_resp = MagicMock()
-        release_resp.status_code = 404
-
-        tags_resp = MagicMock()
-        tags_resp.status_code = 403
-
-        with patch("pcm.updater.httpx.get") as mock_get:
-            mock_get.side_effect = [release_resp, tags_resp]
-            result = _fetch_github_latest_tag("some", "repo")
-
         assert result is None
 
 
