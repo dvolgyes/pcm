@@ -13,7 +13,12 @@ from pcm.hooks import collect_hooks, validate_hooks
 from pcm.models import HookFile, SourceLevel
 from pcm.renderer import render_hooks, write_config
 from pcm.resolver import resolve_hooks
-from pcm.propose import find_proposals
+from pcm.propose import (
+    delete_hook_from_file,
+    find_hook_proposals,
+    load_existing_hook_ids,
+    merge_hooks_into_file,
+)
 from pcm.simplify import find_redundant_hooks
 from pcm.updater import fetch_latest_tag, update_rev_in_file
 
@@ -387,10 +392,10 @@ def propose(
         logger.warning("No git repos found.")
         return
 
-    # Collect hook content from each repo (project, local, and existing config)
-    repo_contents: dict[str, list[str]] = {}
+    # Collect hook content from each repo, tracking source file paths
+    repo_contents: dict[str, list[tuple[str, Path]]] = {}
     for repo in repos:
-        contents: list[str] = []
+        contents: list[tuple[str, Path]] = []
 
         # Collect from project-level hook files
         project_hooks = collect_hooks(
@@ -398,7 +403,7 @@ def propose(
         )
         for h in project_hooks:
             if not h.is_disable:
-                contents.append(h.content)
+                contents.append((h.content, h.path))
 
         # Collect from local-level hook files
         local_hooks = collect_hooks(
@@ -406,12 +411,12 @@ def propose(
         )
         for h in local_hooks:
             if not h.is_disable:
-                contents.append(h.content)
+                contents.append((h.content, h.path))
 
         # Collect from existing .pre-commit-config.yaml
         config_file = repo / ".pre-commit-config.yaml"
         if config_file.is_file():
-            contents.append(config_file.read_text())
+            contents.append((config_file.read_text(), config_file))
 
         if contents:
             repo_contents[str(repo)] = contents
@@ -420,28 +425,48 @@ def propose(
         logger.info("No hook content found in any repo.")
         return
 
-    proposals = find_proposals(repo_contents, config_path, min_count=min_count)
-    if not proposals:
+    repo_proposals = find_hook_proposals(
+        repo_contents, config_path, min_count=min_count
+    )
+    if not repo_proposals:
         logger.info("No proposals found.")
         return
 
-    for proposal in proposals:
-        if proposal.already_exists:
+    for rp in repo_proposals:
+        existing_ids = load_existing_hook_ids(rp.target_path)
+
+        # Per-hook prompts
+        accepted_hooks: list[dict] = []
+        for hp in rp.hooks:
+            if hp.hook_id in existing_ids:
+                logger.info(f"  Already exists: {hp.hook_id} in {rp.target_path.name}")
+                continue
+
             logger.info(
-                f"  Already exists: {proposal.target_path} "
-                f"(hook: {proposal.hook_id}, {proposal.count} repos)"
+                f"  Proposal: {hp.hook_id} ({hp.repo_url}) "
+                f"— found in {hp.count} repos, best rev: {hp.best_rev}"
             )
-            continue
 
-        logger.info(
-            f"  Proposal: {proposal.hook_id} ({proposal.repo_url}) "
-            f"— found in {proposal.count} repos, best rev: {proposal.best_rev}"
-        )
+            if accept_all:
+                action = "y"
+            else:
+                action = click.prompt(
+                    f"  Accept {hp.hook_id}? [y]es/[n]o/[d]elete everywhere",
+                    type=click.Choice(["y", "n", "d"], case_sensitive=False),
+                    default="y",
+                )
 
-        if accept_all or click.confirm(
-            f"  Accept proposal for {proposal.hook_id}?", default=True
-        ):
-            proposal.target_path.write_text(proposal.content)
-            logger.info(f"  Wrote: {proposal.target_path}")
-        else:
-            logger.info(f"  Skipped: {proposal.hook_id}")
+            if action == "y":
+                accepted_hooks.append(hp.hook_entry)
+            elif action == "d":
+                for src_file in hp.source_files:
+                    if delete_hook_from_file(src_file, hp.repo_url, hp.hook_id):
+                        logger.info(f"  Deleted {hp.hook_id} from {src_file}")
+            else:
+                logger.info(f"  Skipped: {hp.hook_id}")
+
+        if accepted_hooks:
+            merge_hooks_into_file(
+                rp.target_path, rp.repo_url, rp.best_rev, accepted_hooks
+            )
+            logger.info(f"  Wrote: {rp.target_path}")

@@ -264,7 +264,8 @@ class TestProposeCommand:
             ],
         )
         assert result.exit_code == 0
-        assert (central / "999_detected_ruff.yaml").is_file()
+        # File is now named by repo slug
+        assert (central / "999_detected_astral-sh_ruff-pre-commit.yaml").is_file()
 
     def test_propose_no_repos(self, tmp_path: Path) -> None:
         central = tmp_path / "central"
@@ -296,12 +297,18 @@ class TestProposeCommand:
             ],
         )
         assert result.exit_code == 0
-        assert not (central / "999_detected_ruff.yaml").exists()
+        assert not (central / "999_detected_astral-sh_ruff-pre-commit.yaml").exists()
 
-    def test_propose_skips_existing(self, tmp_path: Path) -> None:
+    def test_propose_skips_existing_hook_ids(self, tmp_path: Path) -> None:
         central = tmp_path / "central"
         central.mkdir()
-        (central / "999_detected_ruff.yaml").write_text("existing")
+        # Existing proposal file already has the ruff hook
+        (central / "999_detected_astral-sh_ruff-pre-commit.yaml").write_text(
+            "- repo: https://github.com/astral-sh/ruff-pre-commit\n"
+            "  rev: v1.0.0\n"
+            "  hooks:\n"
+            "    - id: ruff\n"
+        )
 
         for i in range(3):
             repo = _make_repo(tmp_path / f"repo{i}", with_config_d=True)
@@ -320,8 +327,9 @@ class TestProposeCommand:
             ],
         )
         assert result.exit_code == 0
-        # Original content should be preserved
-        assert (central / "999_detected_ruff.yaml").read_text() == "existing"
+        # File should not have been modified (hook already present)
+        content = (central / "999_detected_astral-sh_ruff-pre-commit.yaml").read_text()
+        assert content.count("ruff") == 2  # repo URL + hook id
 
     def test_propose_interactive_reject(self, tmp_path: Path) -> None:
         central = tmp_path / "central"
@@ -338,7 +346,28 @@ class TestProposeCommand:
             input="n\n",
         )
         assert result.exit_code == 0
-        assert not (central / "999_detected_ruff.yaml").exists()
+        assert not (central / "999_detected_astral-sh_ruff-pre-commit.yaml").exists()
+
+    def test_propose_interactive_delete(self, tmp_path: Path) -> None:
+        central = tmp_path / "central"
+        central.mkdir()
+
+        repos = []
+        for i in range(3):
+            repo = _make_repo(tmp_path / f"repo{i}", with_config_d=True)
+            _write_hook(repo / ".pre-commit-config.d", "050_ruff.yaml", SAMPLE_HOOK)
+            repos.append(repo)
+
+        runner = CliRunner()
+        result = runner.invoke(
+            cli,
+            ["propose", "--config", str(central), "--root", str(tmp_path)],
+            input="d\n",
+        )
+        assert result.exit_code == 0
+        # Hook files should be deleted (they had only one hook)
+        for repo in repos:
+            assert not (repo / ".pre-commit-config.d" / "050_ruff.yaml").exists()
 
     def test_propose_reads_existing_config_yaml(self, tmp_path: Path) -> None:
         central = tmp_path / "central"
@@ -363,7 +392,7 @@ class TestProposeCommand:
             ],
         )
         assert result.exit_code == 0
-        assert (central / "999_detected_ruff.yaml").is_file()
+        assert (central / "999_detected_astral-sh_ruff-pre-commit.yaml").is_file()
 
     def test_propose_custom_min_count(self, tmp_path: Path) -> None:
         central = tmp_path / "central"
@@ -388,7 +417,7 @@ class TestProposeCommand:
             ],
         )
         assert result.exit_code == 0
-        assert (central / "999_detected_ruff.yaml").is_file()
+        assert (central / "999_detected_astral-sh_ruff-pre-commit.yaml").is_file()
 
 
 class TestLogging:

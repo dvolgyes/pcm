@@ -1,31 +1,51 @@
 """Detect common hooks across repos and propose promoting them to central config."""
 
 import io
-import json
 import re
-from dataclasses import dataclass
+from collections import defaultdict
+from dataclasses import dataclass, field
 from pathlib import Path
 
 from ruamel.yaml import YAML
 
 
-@dataclass
-class Proposal:
-    """A hook entry proposed for promotion to central config."""
+@dataclass(frozen=True)
+class HookProposal:
+    """A single hook proposed for promotion to central config."""
 
     repo_url: str
-    hook_id: str  # first hook id, used for filename
+    hook_id: str
+    hook_entry: dict  # individual hook dict, e.g. {"id": "ruff", "args": [...]}
     best_rev: str
-    count: int
-    content: str  # ready-to-write YAML
-    target_path: Path
-    already_exists: bool
+    count: int  # repos containing this (repo_url, hook_id)
+    source_files: list[Path] = field(default_factory=list)
 
 
-def normalize_repo_entry(entry: dict) -> dict:
-    """Normalize a repo entry for comparison: remove rev, sort keys."""
-    normalized = {k: v for k, v in entry.items() if k != "rev"}
-    return json.loads(json.dumps(normalized, sort_keys=True))
+@dataclass(frozen=True)
+class RepoProposal:
+    """A grouped proposal: all qualifying hooks from the same repo URL."""
+
+    repo_url: str
+    best_rev: str
+    hooks: list[HookProposal]
+    target_path: Path  # 999_detected_{user}_{project}.yaml
+
+
+def extract_repo_slug(repo_url: str) -> str:
+    """Extract a slug from a repo URL for use in filenames.
+
+    https://github.com/pre-commit/pre-commit-hooks -> pre-commit_pre-commit-hooks
+    """
+    # Strip trailing slashes and .git suffix
+    url = repo_url.rstrip("/")
+    url = url.removesuffix(".git")
+    # Take last two path segments (user/project)
+    parts = url.rsplit("/", 2)
+    if len(parts) >= 3:
+        return f"{parts[-2]}_{parts[-1]}"
+    if len(parts) == 2:
+        return parts[-1]
+    return url
 
 
 def _pick_best_rev(revs: list[str]) -> str:
@@ -38,40 +58,31 @@ def _pick_best_rev(revs: list[str]) -> str:
     return max(revs, key=_version_key)
 
 
-def _make_hook_id_for_filename(entry: dict) -> str:
-    """Extract a clean hook-id string for use in a filename."""
-    hooks = entry.get("hooks", [])
-    if hooks and isinstance(hooks, list) and isinstance(hooks[0], dict):
-        return str(hooks[0].get("id", "unknown"))
-    # Fallback: use repo URL last segment
-    repo_url = str(entry.get("repo", "unknown"))
-    return repo_url.rstrip("/").rsplit("/", 1)[-1]
-
-
-def find_proposals(
-    repo_contents: dict[str, list[str]],
+def find_hook_proposals(
+    repo_contents: dict[str, list[tuple[str, Path]]],
     config_dir: Path,
     *,
     min_count: int = 3,
-) -> list[Proposal]:
-    """Find repo entries appearing in >= min_count repos.
+) -> list[RepoProposal]:
+    """Find individual hooks appearing in >= min_count repos.
 
-    repo_contents maps repo_name -> list of YAML content strings (each is a
-    list of repo entries, from hook files or .pre-commit-config.yaml).
+    repo_contents maps repo_name -> list of (YAML_content, source_file_path).
+    Each YAML content is a list of repo entries (from hook files or .pre-commit-config.yaml).
     """
     yaml = YAML()
 
-    # normalized_key -> {revs: list[str], entry: dict, repos: set[str]}
-    seen: dict[str, dict] = {}
+    # (repo_url, hook_id) -> {hook_entry, revs, repos, source_files}
+    seen: dict[tuple[str, str], dict] = {}
 
-    for repo_name, contents in repo_contents.items():
-        # Deduplicate within a single repo (same entry shouldn't count twice)
-        repo_keys_seen: set[str] = set()
+    for repo_name, content_pairs in repo_contents.items():
+        # Deduplicate within a single repo
+        repo_keys_seen: set[tuple[str, str]] = set()
 
-        for content in contents:
+        for content, source_file in content_pairs:
             loaded = yaml.load(content)
             if loaded is None:
                 continue
+
             entries: list[dict] = []
             if isinstance(loaded, list):
                 entries = loaded
@@ -81,53 +92,206 @@ def find_proposals(
             for entry in entries:
                 if not isinstance(entry, dict) or "repo" not in entry:
                     continue
-                normalized = normalize_repo_entry(entry)
-                key = json.dumps(normalized, sort_keys=True)
-
-                if key in repo_keys_seen:
-                    continue
-                repo_keys_seen.add(key)
-
-                if key not in seen:
-                    seen[key] = {"entry": entry, "revs": [], "repos": set()}
-                seen[key]["repos"].add(repo_name)
+                repo_url = str(entry["repo"])
                 rev = str(entry.get("rev", ""))
-                if rev:
-                    seen[key]["revs"].append(rev)
+                hooks = entry.get("hooks", [])
+                if not isinstance(hooks, list):
+                    continue
 
-    proposals: list[Proposal] = []
-    for key, data in seen.items():
+                for hook in hooks:
+                    if not isinstance(hook, dict) or "id" not in hook:
+                        continue
+                    hook_id = str(hook["id"])
+                    key = (repo_url, hook_id)
+
+                    if key in repo_keys_seen:
+                        continue
+                    repo_keys_seen.add(key)
+
+                    if key not in seen:
+                        seen[key] = {
+                            "hook_entry": dict(hook),
+                            "revs": [],
+                            "repos": set(),
+                            "source_files": [],
+                        }
+                    seen[key]["repos"].add(repo_name)
+                    if rev:
+                        seen[key]["revs"].append(rev)
+                    seen[key]["source_files"].append(source_file)
+
+    # Filter by min_count, group by repo_url
+    repo_groups: dict[str, list[HookProposal]] = defaultdict(list)
+    rev_by_repo: dict[str, list[str]] = defaultdict(list)
+
+    for (repo_url, hook_id), data in seen.items():
         if len(data["repos"]) < min_count:
             continue
-
-        entry = data["entry"]
         best_rev = _pick_best_rev(data["revs"]) if data["revs"] else ""
-        hook_id = _make_hook_id_for_filename(entry)
-        target_name = f"999_detected_{hook_id}.yaml"
-        target_path = config_dir / target_name
-        already_exists = target_path.exists()
+        rev_by_repo[repo_url].extend(data["revs"])
 
-        # Build content with best rev
-        out_entry = dict(entry)
-        if best_rev:
-            out_entry["rev"] = best_rev
+        proposal = HookProposal(
+            repo_url=repo_url,
+            hook_id=hook_id,
+            hook_entry=data["hook_entry"],
+            best_rev=best_rev,
+            count=len(data["repos"]),
+            source_files=data["source_files"],
+        )
+        repo_groups[repo_url].append(proposal)
 
-        buf = io.StringIO()
-        yaml_out = YAML()
-        yaml_out.default_flow_style = False
-        yaml_out.dump([out_entry], buf)
+    # Build RepoProposals
+    results: list[RepoProposal] = []
+    for repo_url, hook_proposals in repo_groups.items():
+        best_rev = (
+            _pick_best_rev(rev_by_repo[repo_url]) if rev_by_repo[repo_url] else ""
+        )
+        slug = extract_repo_slug(repo_url)
+        target_path = config_dir / f"999_detected_{slug}.yaml"
 
-        proposals.append(
-            Proposal(
-                repo_url=str(entry.get("repo", "")),
-                hook_id=hook_id,
+        hook_proposals.sort(key=lambda h: h.hook_id)
+        results.append(
+            RepoProposal(
+                repo_url=repo_url,
                 best_rev=best_rev,
-                count=len(data["repos"]),
-                content=buf.getvalue(),
+                hooks=hook_proposals,
                 target_path=target_path,
-                already_exists=already_exists,
             )
         )
 
-    proposals.sort(key=lambda p: p.hook_id)
-    return proposals
+    results.sort(key=lambda r: extract_repo_slug(r.repo_url))
+    return results
+
+
+def load_existing_hook_ids(target_path: Path) -> set[str]:
+    """Read an existing proposal file and return set of hook_ids already present."""
+    if not target_path.is_file():
+        return set()
+
+    yaml = YAML()
+    data = yaml.load(target_path.read_text())
+    if data is None:
+        return set()
+
+    entries: list[dict] = []
+    if isinstance(data, list):
+        entries = data
+    elif isinstance(data, dict) and "repos" in data:
+        entries = data["repos"]
+
+    ids: set[str] = set()
+    for entry in entries:
+        for hook in entry.get("hooks", []):
+            if isinstance(hook, dict) and "id" in hook:
+                ids.add(str(hook["id"]))
+    return ids
+
+
+def merge_hooks_into_file(
+    target_path: Path, repo_url: str, rev: str, new_hooks: list[dict]
+) -> None:
+    """Create or append hooks to a proposal file, skipping duplicates by hook_id."""
+    yaml = YAML()
+    yaml.default_flow_style = False
+
+    existing_ids: set[str] = set()
+    entries: list[dict] = []
+
+    if target_path.is_file():
+        data = yaml.load(target_path.read_text())
+        if isinstance(data, list):
+            entries = list(data)
+        elif isinstance(data, dict) and "repos" in data:
+            entries = list(data["repos"])
+
+        for entry in entries:
+            for hook in entry.get("hooks", []):
+                if isinstance(hook, dict) and "id" in hook:
+                    existing_ids.add(str(hook["id"]))
+
+    # Filter out hooks already present
+    hooks_to_add = [h for h in new_hooks if str(h.get("id", "")) not in existing_ids]
+    if not hooks_to_add:
+        return
+
+    # Find existing entry for this repo_url or create new one
+    target_entry = None
+    for entry in entries:
+        if isinstance(entry, dict) and str(entry.get("repo", "")) == repo_url:
+            target_entry = entry
+            break
+
+    if target_entry is not None:
+        existing_hooks = target_entry.get("hooks", [])
+        target_entry["hooks"] = list(existing_hooks) + hooks_to_add
+        if rev:
+            target_entry["rev"] = rev
+    else:
+        new_entry: dict = {"repo": repo_url, "rev": rev, "hooks": hooks_to_add}
+        entries.append(new_entry)
+
+    buf = io.StringIO()
+    yaml.dump(entries, buf)
+    target_path.write_text(buf.getvalue())
+
+
+def delete_hook_from_file(file_path: Path, repo_url: str, hook_id: str) -> bool:
+    """Remove a specific hook from a YAML file.
+
+    Removes the repo entry if no hooks remain. Deletes the file if empty.
+    Returns True if the file was modified.
+    """
+    if not file_path.is_file():
+        return False
+
+    yaml = YAML()
+    content = file_path.read_text()
+    data = yaml.load(content)
+    if data is None:
+        return False
+
+    # Determine structure: list of entries or dict with "repos" key
+    is_repos_dict = isinstance(data, dict) and "repos" in data
+    entries: list[dict] = []
+    if isinstance(data, list):
+        entries = data
+    elif is_repos_dict:
+        entries = data["repos"]
+    else:
+        return False
+
+    modified = False
+    entries_to_keep: list[dict] = []
+    for entry in entries:
+        if not isinstance(entry, dict) or str(entry.get("repo", "")) != repo_url:
+            entries_to_keep.append(entry)
+            continue
+        hooks = entry.get("hooks", [])
+        filtered_hooks = [
+            h
+            for h in hooks
+            if not (isinstance(h, dict) and str(h.get("id", "")) == hook_id)
+        ]
+        if len(filtered_hooks) != len(hooks):
+            modified = True
+        if filtered_hooks:
+            entry["hooks"] = filtered_hooks
+            entries_to_keep.append(entry)
+
+    if not modified:
+        return False
+
+    if not entries_to_keep:
+        file_path.unlink()
+        return True
+
+    if is_repos_dict:
+        data["repos"] = entries_to_keep
+        out = data
+    else:
+        out = entries_to_keep
+
+    buf = io.StringIO()
+    yaml.dump(out, buf)
+    file_path.write_text(buf.getvalue())
+    return True
