@@ -224,18 +224,15 @@ def update(
         logger.warning("No git repos found.")
         return
 
-    for repo in repos:
-        logger.info(f"Processing: {repo}")
-        all_hooks = _collect_all_hooks(repo, config_path)
-        yaml_hooks = [
-            h for h in all_hooks if not h.is_disable and h.source in levels_to_update
-        ]
+    tag_cache: dict[str, str | None] = {}
 
-        if not yaml_hooks:
-            logger.info(f"  No hook files to update in {repo}")
-            continue
+    def _get_latest_tag(repo_url: str) -> str | None:
+        if repo_url not in tag_cache:
+            tag_cache[repo_url] = fetch_latest_tag(repo_url)
+        return tag_cache[repo_url]
 
-        for hook in yaml_hooks:
+    def _process_hooks(hooks: list[HookFile], label: str) -> None:
+        for hook in hooks:
             yaml = YAML()
             data = yaml.load(hook.content)
             if not isinstance(data, list):
@@ -250,7 +247,7 @@ def update(
                     continue
                 current_rev = str(entry.get("rev", ""))
                 logger.info(f"  Checking {hook.path.name}: {repo_url} ({current_rev})")
-                latest = fetch_latest_tag(repo_url)
+                latest = _get_latest_tag(repo_url)
                 if latest is None:
                     logger.warning(f"  No tag found for {repo_url}")
                     continue
@@ -265,6 +262,37 @@ def update(
                     logger.info(
                         f"  Updated {hook.path.name}: {current_rev} -> {latest}"
                     )
+
+    # Phase 1: Process central hooks once (not per-repo)
+    if SourceLevel.CENTRAL in levels_to_update and config_path:
+        logger.info(f"Updating central hooks: {config_path}")
+        central_hooks = [
+            h
+            for h in collect_hooks(config_path, SourceLevel.CENTRAL)
+            if not h.is_disable
+        ]
+        _process_hooks(central_hooks, "central")
+
+    # Phase 2: Process project + local hooks per repo
+    per_repo_levels = levels_to_update - {SourceLevel.CENTRAL}
+    for repo in repos:
+        logger.info(f"Processing: {repo}")
+        repo_hooks: list[HookFile] = []
+        if SourceLevel.PROJECT in per_repo_levels:
+            repo_hooks.extend(
+                collect_hooks(repo / ".pre-commit-config.d", SourceLevel.PROJECT)
+            )
+        if SourceLevel.LOCAL in per_repo_levels:
+            repo_hooks.extend(
+                collect_hooks(repo / ".pre-commit-local-config.d", SourceLevel.LOCAL)
+            )
+        yaml_hooks = [h for h in repo_hooks if not h.is_disable]
+
+        if not yaml_hooks:
+            logger.info(f"  No hook files to update in {repo}")
+            continue
+
+        _process_hooks(yaml_hooks, str(repo))
 
 
 @cli.command("check-install")

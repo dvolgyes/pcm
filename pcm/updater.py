@@ -12,12 +12,26 @@ _GITHUB_RE = re.compile(r"https://github\.com/([^/]+)/([^/]+?)(?:\.git)?$")
 
 
 def _fetch_github_latest_tag(owner: str, repo: str) -> str | None:
-    """Fetch the latest release tag from GitHub API."""
-    url = f"https://api.github.com/repos/{owner}/{repo}/releases/latest"
+    """Fetch the latest tag from GitHub, trying releases first, then tags."""
+    # Try releases/latest first (fast, single object)
+    release_url = f"https://api.github.com/repos/{owner}/{repo}/releases/latest"
     try:
-        resp = httpx.get(url, timeout=10, follow_redirects=True)
+        resp = httpx.get(release_url, timeout=10, follow_redirects=True)
         if resp.status_code == 200:
-            return resp.json().get("tag_name")
+            tag = resp.json().get("tag_name")
+            if tag:
+                return tag
+    except httpx.HTTPError:
+        pass
+
+    # Fallback: list tags (works for repos without releases, e.g. mirrors-mypy)
+    tags_url = f"https://api.github.com/repos/{owner}/{repo}/tags?per_page=1"
+    try:
+        resp = httpx.get(tags_url, timeout=10, follow_redirects=True)
+        if resp.status_code == 200:
+            tags = resp.json()
+            if tags:
+                return tags[0]["name"]
     except httpx.HTTPError as e:
         logger.warning(f"Failed to fetch latest tag for {owner}/{repo}: {e}")
     return None

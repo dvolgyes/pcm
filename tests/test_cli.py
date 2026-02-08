@@ -143,6 +143,41 @@ class TestUpdateCommand:
         assert result.exit_code == 0
         mock_fetch.assert_not_called()
 
+    def test_update_central_processed_once(self, tmp_path: Path) -> None:
+        """Central hooks should be fetched/updated once, not per repo."""
+        central = tmp_path / "central"
+        central.mkdir()
+        _write_hook(central, "100_ruff.yaml", SAMPLE_HOOK)
+
+        for i in range(3):
+            _make_repo(tmp_path / f"repo{i}", with_config_d=True)
+            _write_hook(
+                tmp_path / f"repo{i}" / ".pre-commit-config.d",
+                "050_black.yaml",
+                "- repo: https://github.com/psf/black\n"
+                "  rev: 23.1.0\n"
+                "  hooks:\n"
+                "    - id: black\n",
+            )
+
+        runner = CliRunner()
+        with patch("pcm.cli.fetch_latest_tag", return_value="v2.0.0") as mock_fetch:
+            result = runner.invoke(
+                cli,
+                [
+                    "update",
+                    "--config",
+                    str(central),
+                    "--root",
+                    str(tmp_path),
+                    "--all",
+                ],
+            )
+        assert result.exit_code == 0
+        # Central ruff URL should be fetched exactly once, not 3 times
+        ruff_calls = [c for c in mock_fetch.call_args_list if "ruff" in str(c)]
+        assert len(ruff_calls) == 1
+
     def test_update_no_repos(self, tmp_path: Path) -> None:
         runner = CliRunner()
         result = runner.invoke(cli, ["update", "--root", str(tmp_path)])

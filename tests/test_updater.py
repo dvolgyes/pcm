@@ -1,9 +1,9 @@
 from pathlib import Path
-from unittest.mock import patch
+from unittest.mock import MagicMock, patch
 
 import pytest
 
-from pcm.updater import fetch_latest_tag, update_rev_in_file
+from pcm.updater import _fetch_github_latest_tag, fetch_latest_tag, update_rev_in_file
 
 
 class TestFetchLatestTag:
@@ -18,6 +18,48 @@ class TestFetchLatestTag:
 
     def test_local_repo_returns_none(self) -> None:
         result = fetch_latest_tag("local")
+        assert result is None
+
+    def test_falls_back_to_tags_api(self) -> None:
+        """When /releases/latest returns 404, fall back to /tags endpoint."""
+        release_resp = MagicMock()
+        release_resp.status_code = 404
+
+        tags_resp = MagicMock()
+        tags_resp.status_code = 200
+        tags_resp.json.return_value = [{"name": "v1.2.3"}]
+
+        with patch("pcm.updater.httpx.get") as mock_get:
+            mock_get.side_effect = [release_resp, tags_resp]
+            result = _fetch_github_latest_tag("pre-commit", "mirrors-mypy")
+
+        assert result == "v1.2.3"
+        assert mock_get.call_count == 2
+
+    def test_releases_api_succeeds_no_fallback(self) -> None:
+        """When /releases/latest succeeds, don't call /tags."""
+        release_resp = MagicMock()
+        release_resp.status_code = 200
+        release_resp.json.return_value = {"tag_name": "v2.0.0"}
+
+        with patch("pcm.updater.httpx.get", return_value=release_resp) as mock_get:
+            result = _fetch_github_latest_tag("astral-sh", "ruff-pre-commit")
+
+        assert result == "v2.0.0"
+        assert mock_get.call_count == 1
+
+    def test_both_apis_fail_returns_none(self) -> None:
+        """When both /releases/latest and /tags fail, return None."""
+        release_resp = MagicMock()
+        release_resp.status_code = 404
+
+        tags_resp = MagicMock()
+        tags_resp.status_code = 403
+
+        with patch("pcm.updater.httpx.get") as mock_get:
+            mock_get.side_effect = [release_resp, tags_resp]
+            result = _fetch_github_latest_tag("some", "repo")
+
         assert result is None
 
 
