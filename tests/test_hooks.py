@@ -1,0 +1,131 @@
+import re
+from pathlib import Path
+
+import pytest
+
+from pcm.hooks import collect_hooks, parse_hook_filename, validate_hooks
+from pcm.models import SourceLevel
+
+
+class TestParseHookFilename:
+    def test_yaml_file(self) -> None:
+        priority, name, is_disable = parse_hook_filename("050_ruff.yaml")
+        assert priority == 50
+        assert name == "050_ruff"
+        assert not is_disable
+
+    def test_disable_file(self) -> None:
+        priority, name, is_disable = parse_hook_filename("050_ruff.DISABLE")
+        assert priority == 50
+        assert name == "050_ruff"
+        assert is_disable
+
+    def test_three_digit_priority(self) -> None:
+        priority, name, is_disable = parse_hook_filename("100_mypy.yaml")
+        assert priority == 100
+        assert name == "100_mypy"
+
+    def test_invalid_no_underscore(self) -> None:
+        with pytest.raises(ValueError, match="Invalid hook filename"):
+            parse_hook_filename("ruff.yaml")
+
+    def test_invalid_bad_extension(self) -> None:
+        with pytest.raises(ValueError, match="Invalid hook filename"):
+            parse_hook_filename("050_ruff.txt")
+
+    def test_invalid_non_numeric_priority(self) -> None:
+        with pytest.raises(ValueError, match="Invalid hook filename"):
+            parse_hook_filename("abc_ruff.yaml")
+
+
+class TestCollectHooks:
+    def test_collects_yaml_and_disable(self, tmp_path: Path) -> None:
+        d = tmp_path / "hooks"
+        d.mkdir()
+        (d / "050_ruff.yaml").write_text("repos:\n- repo: x\n")
+        (d / "060_mypy.DISABLE").write_text("")
+        (d / "readme.txt").write_text("ignore me")
+
+        hooks = collect_hooks(d, SourceLevel.PROJECT)
+        assert len(hooks) == 2
+        names = {h.name for h in hooks}
+        assert names == {"050_ruff", "060_mypy"}
+
+    def test_empty_dir(self, tmp_path: Path) -> None:
+        d = tmp_path / "empty"
+        d.mkdir()
+        hooks = collect_hooks(d, SourceLevel.PROJECT)
+        assert hooks == []
+
+    def test_nonexistent_dir(self, tmp_path: Path) -> None:
+        hooks = collect_hooks(tmp_path / "nope", SourceLevel.PROJECT)
+        assert hooks == []
+
+    def test_reads_content(self, tmp_path: Path) -> None:
+        d = tmp_path / "hooks"
+        d.mkdir()
+        content = "repos:\n- repo: https://example.com\n"
+        (d / "050_ruff.yaml").write_text(content)
+        hooks = collect_hooks(d, SourceLevel.PROJECT)
+        assert hooks[0].content == content
+
+    def test_disable_has_empty_content(self, tmp_path: Path) -> None:
+        d = tmp_path / "hooks"
+        d.mkdir()
+        (d / "050_ruff.DISABLE").write_text("")
+        hooks = collect_hooks(d, SourceLevel.LOCAL)
+        assert hooks[0].content == ""
+        assert hooks[0].is_disable
+
+
+class TestValidateHooks:
+    def test_same_level_yaml_and_disable_conflict(self, tmp_path: Path) -> None:
+        d = tmp_path / "hooks"
+        d.mkdir()
+        (d / "050_ruff.yaml").write_text("repos:\n")
+        (d / "050_ruff.DISABLE").write_text("")
+
+        hooks = collect_hooks(d, SourceLevel.PROJECT)
+        with pytest.raises(ValueError, match="Conflict.*050_ruff"):
+            validate_hooks(hooks)
+
+    def test_no_conflict_different_levels(self, tmp_path: Path) -> None:
+        d1 = tmp_path / "project"
+        d1.mkdir()
+        (d1 / "050_ruff.yaml").write_text("repos:\n")
+        d2 = tmp_path / "local"
+        d2.mkdir()
+        (d2 / "050_ruff.DISABLE").write_text("")
+
+        hooks_p = collect_hooks(d1, SourceLevel.PROJECT)
+        hooks_l = collect_hooks(d2, SourceLevel.LOCAL)
+        # Should not raise
+        validate_hooks(hooks_p + hooks_l)
+
+    def test_central_priority_range(self, tmp_path: Path) -> None:
+        d = tmp_path / "central"
+        d.mkdir()
+        (d / "050_low.yaml").write_text("repos:\n")
+        hooks = collect_hooks(d, SourceLevel.CENTRAL)
+        with pytest.raises(
+            ValueError, match=re.escape("priority 50 out of range [100, 999]")
+        ):
+            validate_hooks(hooks)
+
+    def test_project_priority_range(self, tmp_path: Path) -> None:
+        d = tmp_path / "project"
+        d.mkdir()
+        (d / "005_low.yaml").write_text("repos:\n")
+        hooks = collect_hooks(d, SourceLevel.PROJECT)
+        with pytest.raises(
+            ValueError, match=re.escape("priority 5 out of range [10, 999]")
+        ):
+            validate_hooks(hooks)
+
+    def test_local_full_range(self, tmp_path: Path) -> None:
+        d = tmp_path / "local"
+        d.mkdir()
+        (d / "001_early.yaml").write_text("repos:\n")
+        hooks = collect_hooks(d, SourceLevel.LOCAL)
+        # Should not raise — local has full range 0-999
+        validate_hooks(hooks)

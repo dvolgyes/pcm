@@ -1,0 +1,147 @@
+import stat
+from pathlib import Path
+from unittest.mock import patch
+
+from click.testing import CliRunner
+
+from pcm.cli import cli
+
+
+def _make_repo(path: Path, *, with_config_d: bool = False) -> Path:
+    path.mkdir(parents=True, exist_ok=True)
+    (path / ".git" / "hooks").mkdir(parents=True)
+    if with_config_d:
+        config_d = path / ".pre-commit-config.d"
+        config_d.mkdir()
+    return path
+
+
+def _write_hook(directory: Path, filename: str, content: str) -> None:
+    directory.mkdir(parents=True, exist_ok=True)
+    (directory / filename).write_text(content)
+
+
+SAMPLE_HOOK = """\
+- repo: https://github.com/astral-sh/ruff-pre-commit
+  rev: v1.0.0
+  hooks:
+    - id: ruff
+"""
+
+
+class TestRenderCommand:
+    def test_render_dry_run(self, tmp_path: Path) -> None:
+        repo = _make_repo(tmp_path / "repo", with_config_d=True)
+        _write_hook(repo / ".pre-commit-config.d", "050_ruff.yaml", SAMPLE_HOOK)
+
+        runner = CliRunner()
+        result = runner.invoke(
+            cli, ["render", "--root", str(tmp_path), "--existing-only", "--dry-run"]
+        )
+        assert result.exit_code == 0
+        assert "ruff" in result.output
+
+    def test_render_writes_file(self, tmp_path: Path) -> None:
+        repo = _make_repo(tmp_path / "repo", with_config_d=True)
+        _write_hook(repo / ".pre-commit-config.d", "050_ruff.yaml", SAMPLE_HOOK)
+
+        runner = CliRunner()
+        result = runner.invoke(
+            cli, ["render", "--root", str(tmp_path), "--existing-only"]
+        )
+        assert result.exit_code == 0
+        assert (repo / ".pre-commit-config.yaml").is_file()
+        content = (repo / ".pre-commit-config.yaml").read_text()
+        assert "ruff" in content
+
+    def test_render_with_central_config(self, tmp_path: Path) -> None:
+        repo = _make_repo(tmp_path / "repo", with_config_d=True)
+        central = tmp_path / "central"
+        central.mkdir()
+        _write_hook(central, "100_ruff.yaml", SAMPLE_HOOK)
+
+        runner = CliRunner()
+        result = runner.invoke(
+            cli,
+            [
+                "render",
+                "--config",
+                str(central),
+                "--root",
+                str(tmp_path),
+                "--existing-only",
+            ],
+        )
+        assert result.exit_code == 0
+
+    def test_render_no_repos(self, tmp_path: Path) -> None:
+        runner = CliRunner()
+        result = runner.invoke(cli, ["render", "--root", str(tmp_path), "--all"])
+        assert result.exit_code == 0
+
+    def test_render_auto_gitignore(self, tmp_path: Path) -> None:
+        repo = _make_repo(tmp_path / "repo", with_config_d=True)
+        _write_hook(repo / ".pre-commit-config.d", "050_ruff.yaml", SAMPLE_HOOK)
+
+        runner = CliRunner()
+        runner.invoke(cli, ["render", "--root", str(tmp_path), "--existing-only"])
+        gitignore = repo / ".gitignore"
+        assert gitignore.is_file()
+        assert ".pre-commit-local-config.d/" in gitignore.read_text()
+
+    def test_render_scan_all(self, tmp_path: Path) -> None:
+        repo = _make_repo(tmp_path / "repo")
+        _write_hook(repo / ".pre-commit-config.d", "050_ruff.yaml", SAMPLE_HOOK)
+
+        runner = CliRunner()
+        result = runner.invoke(cli, ["render", "--root", str(tmp_path), "--all"])
+        assert result.exit_code == 0
+
+
+class TestUpdateCommand:
+    def test_update_with_mock(self, tmp_path: Path) -> None:
+        repo = _make_repo(tmp_path / "repo", with_config_d=True)
+        _write_hook(repo / ".pre-commit-config.d", "050_ruff.yaml", SAMPLE_HOOK)
+
+        runner = CliRunner()
+        with patch("pcm.cli.fetch_latest_tag", return_value="v2.0.0"):
+            result = runner.invoke(
+                cli, ["update", "--root", str(tmp_path), "--project"]
+            )
+        assert result.exit_code == 0
+
+    def test_update_no_repos(self, tmp_path: Path) -> None:
+        runner = CliRunner()
+        result = runner.invoke(cli, ["update", "--root", str(tmp_path)])
+        assert result.exit_code == 0
+
+
+class TestCheckInstallCommand:
+    def test_check_install_missing(self, tmp_path: Path) -> None:
+        _make_repo(tmp_path / "repo")
+        runner = CliRunner()
+        result = runner.invoke(cli, ["check-install", "--root", str(tmp_path)])
+        assert result.exit_code == 0
+
+    def test_check_install_present(self, tmp_path: Path) -> None:
+        repo = _make_repo(tmp_path / "repo")
+        hook = repo / ".git" / "hooks" / "pre-commit"
+        hook.write_text("#!/bin/bash\npre-commit run\n")
+        hook.chmod(hook.stat().st_mode | stat.S_IEXEC)
+        runner = CliRunner()
+        result = runner.invoke(cli, ["check-install", "--root", str(tmp_path)])
+        assert result.exit_code == 0
+
+    def test_check_install_no_repos(self, tmp_path: Path) -> None:
+        runner = CliRunner()
+        result = runner.invoke(cli, ["check-install", "--root", str(tmp_path)])
+        assert result.exit_code == 0
+
+
+class TestLogging:
+    def test_loglevel_option(self, tmp_path: Path) -> None:
+        runner = CliRunner()
+        result = runner.invoke(
+            cli, ["--loglevel", "DEBUG", "check-install", "--root", str(tmp_path)]
+        )
+        assert result.exit_code == 0

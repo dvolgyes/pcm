@@ -1,0 +1,34 @@
+[project]
+name = "pcm"
+version = "0.1.0"
+description = "Pre-Commit Manager: assemble .pre-commit-config.yaml from layered hook directories"
+readme = "README.md"
+authors = [
+    { name = "David Völgyes", email = "david.volgyes@ieee.org" }
+]
+requires-python = ">=3.12"
+dependencies = [
+    "click>=8.3.1",
+    "httpx>=0.28.1",
+    "loguru>=0.7.3",
+    "ruamel-yaml>=0.19.1",
+    "tqdm>=4.67.3",
+]
+
+[build-system]
+requires = ["uv_build>=0.9.28,<0.10.0"]
+build-backend = "uv_build"
+[tool.uv.build-backend]
+module-name = "pcm"
+module-root = ""
+
+[project.scripts]
+pcm = "pcm.cli:cli"
+
+[dependency-groups]
+dev = [
+    "coverage>=7.13.3",
+    "pytest>=9.0.2",
+    "pytest-cov>=7.0.0",
+    "pytest-xdist>=3.8.0",
+]
