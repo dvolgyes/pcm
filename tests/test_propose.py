@@ -6,6 +6,7 @@ from pcm.propose import (
     HookProposal,
     RepoProposal,
     delete_hook_from_file,
+    delete_hook_if_matches,
     extract_repo_slug,
     find_hook_proposals,
     load_existing_hook_ids,
@@ -407,3 +408,95 @@ class TestDeleteHookFromFile:
         assert "repos" in data
         hook_ids = [h["id"] for h in data["repos"][0]["hooks"]]
         assert hook_ids == ["ruff-format"]
+
+
+class TestAllEntriesPopulated:
+    def test_all_entries_collected(self, tmp_path: Path) -> None:
+        """all_entries should contain every hook entry seen across repos."""
+        config_dir = tmp_path / "central"
+        config_dir.mkdir()
+
+        content_fix = (
+            "- repo: https://github.com/org/ruff\n"
+            "  rev: v1.0\n"
+            "  hooks:\n"
+            "    - id: ruff\n"
+            "      args: [--fix]\n"
+        )
+        content_check = (
+            "- repo: https://github.com/org/ruff\n"
+            "  rev: v1.0\n"
+            "  hooks:\n"
+            "    - id: ruff\n"
+            "      args: [--check]\n"
+        )
+
+        repo_contents: dict[str, list[tuple[str, Path]]] = {
+            "repo0": [(content_fix, tmp_path / "a.yaml")],
+            "repo1": [(content_fix, tmp_path / "b.yaml")],
+            "repo2": [(content_check, tmp_path / "c.yaml")],
+        }
+
+        proposals = find_hook_proposals(repo_contents, config_dir, min_count=3)
+        assert len(proposals) == 1
+        hp = proposals[0].hooks[0]
+        assert len(hp.all_entries) == 3
+        # Should have both --fix and --check entries
+        args_seen = {tuple(e.get("args", [])) for e in hp.all_entries}
+        assert ("--fix",) in args_seen
+        assert ("--check",) in args_seen
+
+
+class TestDeleteHookIfMatches:
+    def test_deletes_on_perfect_match(self, tmp_path: Path) -> None:
+        f = tmp_path / "hook.yaml"
+        f.write_text(
+            "- repo: https://github.com/org/ruff\n"
+            "  rev: v1.0\n"
+            "  hooks:\n"
+            "    - id: ruff\n"
+            "      args:\n"
+            "        - --fix\n"
+        )
+        reference = {"id": "ruff", "args": ["--fix"]}
+        result = delete_hook_if_matches(
+            f, "https://github.com/org/ruff", "ruff", reference
+        )
+        assert result is True
+        assert not f.exists()
+
+    def test_does_not_delete_on_mismatch(self, tmp_path: Path) -> None:
+        f = tmp_path / "hook.yaml"
+        f.write_text(
+            "- repo: https://github.com/org/ruff\n"
+            "  rev: v1.0\n"
+            "  hooks:\n"
+            "    - id: ruff\n"
+            "      args:\n"
+            "        - --fix\n"
+        )
+        reference = {"id": "ruff", "args": ["--check"]}
+        result = delete_hook_if_matches(
+            f, "https://github.com/org/ruff", "ruff", reference
+        )
+        assert result is False
+        assert f.exists()
+
+    def test_returns_false_for_missing_file(self, tmp_path: Path) -> None:
+        result = delete_hook_if_matches(
+            tmp_path / "nope.yaml", "url", "id", {"id": "x"}
+        )
+        assert result is False
+
+    def test_returns_false_when_hook_not_found(self, tmp_path: Path) -> None:
+        f = tmp_path / "hook.yaml"
+        f.write_text(
+            "- repo: https://github.com/org/ruff\n"
+            "  rev: v1.0\n"
+            "  hooks:\n"
+            "    - id: ruff\n"
+        )
+        result = delete_hook_if_matches(
+            f, "https://github.com/org/ruff", "nonexistent", {"id": "nonexistent"}
+        )
+        assert result is False

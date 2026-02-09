@@ -1,7 +1,7 @@
 from pathlib import Path
 
 from pcm.models import HookFile, SourceLevel
-from pcm.simplify import find_redundant_hooks
+from pcm.simplify import find_redundant_hooks, find_variant_hooks
 
 
 def _hook(
@@ -111,3 +111,81 @@ class TestFindRedundantHooks:
         redundant = find_redundant_hooks(hooks)
         assert len(redundant) == 1
         assert redundant[0].source == SourceLevel.PROJECT
+
+
+class TestFindVariantHooks:
+    def test_detects_cross_level_variants(self) -> None:
+        central_content = (
+            "- repo: https://example.com\n"
+            "  rev: v1.0\n"
+            "  hooks:\n"
+            "    - id: ruff\n"
+            "      args: [--fix]\n"
+        )
+        project_content = (
+            "- repo: https://example.com\n"
+            "  rev: v1.0\n"
+            "  hooks:\n"
+            "    - id: ruff\n"
+            "      args: [--check]\n"
+        )
+        hooks = [
+            _hook("100_ruff", SourceLevel.CENTRAL, central_content),
+            _hook("100_ruff", SourceLevel.PROJECT, project_content),
+        ]
+        results = find_variant_hooks(hooks)
+        assert len(results) == 1
+        authority, override, variants = results[0]
+        assert authority.source == SourceLevel.CENTRAL
+        assert override.source == SourceLevel.PROJECT
+        assert variants.hook_id == "ruff"
+        assert len(variants.differing_properties) == 1
+        assert variants.differing_properties[0].property_name == "args"
+
+    def test_ignores_exact_duplicates(self) -> None:
+        content = "- repo: https://example.com\n  rev: v1.0\n  hooks:\n    - id: ruff\n"
+        hooks = [
+            _hook("100_ruff", SourceLevel.CENTRAL, content),
+            _hook("100_ruff", SourceLevel.PROJECT, content),
+        ]
+        results = find_variant_hooks(hooks)
+        assert results == []
+
+    def test_ignores_different_hook_names(self) -> None:
+        hooks = [
+            _hook(
+                "100_ruff",
+                SourceLevel.CENTRAL,
+                "- repo: https://example.com\n  rev: v1.0\n  hooks:\n    - id: ruff\n      args: [--fix]\n",
+            ),
+            _hook(
+                "100_mypy",
+                SourceLevel.PROJECT,
+                "- repo: https://other.com\n  rev: v1.0\n  hooks:\n    - id: mypy\n",
+            ),
+        ]
+        results = find_variant_hooks(hooks)
+        assert results == []
+
+    def test_ignores_disable_files(self) -> None:
+        hooks = [
+            _hook(
+                "100_ruff",
+                SourceLevel.CENTRAL,
+                "- repo: https://example.com\n  rev: v1.0\n  hooks:\n    - id: ruff\n",
+            ),
+            _hook("100_ruff", SourceLevel.PROJECT, is_disable=True),
+        ]
+        results = find_variant_hooks(hooks)
+        assert results == []
+
+    def test_single_hook_no_variants(self) -> None:
+        hooks = [
+            _hook(
+                "100_ruff",
+                SourceLevel.CENTRAL,
+                "- repo: https://example.com\n  rev: v1.0\n  hooks:\n    - id: ruff\n",
+            ),
+        ]
+        results = find_variant_hooks(hooks)
+        assert results == []

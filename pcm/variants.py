@@ -1,0 +1,180 @@
+"""Pure variant analysis logic for hook configuration merging."""
+
+import json
+from dataclasses import dataclass
+
+from ruamel.yaml import YAML
+
+
+@dataclass(frozen=True)
+class PropertyVariant:
+    """A single property that differs across hook entries."""
+
+    property_name: str
+    values: list[tuple[str, int]]  # (repr'd value, count) sorted by count desc
+    most_frequent: object  # value with highest count
+    longest: object  # longest str/list or highest number
+
+
+@dataclass(frozen=True)
+class HookVariants:
+    """Variant analysis result for a (repo_url, hook_id) pair."""
+
+    repo_url: str
+    hook_id: str
+    entries: list[dict]  # distinct hook_entry dicts
+    entry_counts: list[int]  # count per distinct entry
+    differing_properties: list[PropertyVariant]
+    common_properties: dict  # properties identical across all entries
+
+
+def _canonical(obj: object) -> str:
+    """Canonical JSON string for comparison."""
+    return json.dumps(obj, sort_keys=True)
+
+
+def pick_most_frequent(values: list[tuple[str, int]]) -> str:
+    """Return the value with the highest count; ties go to first seen."""
+    return max(values, key=lambda x: x[1])[0]
+
+
+def pick_longest(values: list[tuple[str, int]]) -> str:
+    """Return the longest value (by string length); fallback to first."""
+    return max(values, key=lambda x: len(x[0]))[0]
+
+
+def collect_variants(
+    repo_url: str, hook_id: str, all_entries: list[dict]
+) -> HookVariants:
+    """Analyze variants for a (repo_url, hook_id) across all entries."""
+    # Group identical entries by canonical form
+    canonical_counts: dict[str, int] = {}
+    canonical_to_entry: dict[str, dict] = {}
+    for entry in all_entries:
+        # Exclude "id" from comparison — it's always the same
+        compare = {k: v for k, v in entry.items() if k != "id"}
+        key = _canonical(compare)
+        canonical_counts[key] = canonical_counts.get(key, 0) + 1
+        if key not in canonical_to_entry:
+            canonical_to_entry[key] = entry
+
+    # Build distinct entries sorted by count desc
+    sorted_keys = sorted(
+        canonical_counts, key=lambda k: canonical_counts[k], reverse=True
+    )
+    entries = [canonical_to_entry[k] for k in sorted_keys]
+    entry_counts = [canonical_counts[k] for k in sorted_keys]
+
+    # Collect all property keys (excluding "id")
+    all_keys: set[str] = set()
+    for entry in all_entries:
+        all_keys.update(k for k in entry if k != "id")
+
+    # Separate common vs differing properties
+    _sentinel = object()
+    common_properties: dict = {}
+    differing: list[PropertyVariant] = []
+
+    for prop_key in sorted(all_keys):
+        # Collect (repr'd_value, count) pairs
+        value_counts: dict[str, int] = {}
+        value_originals: dict[str, object] = {}
+        for entry in all_entries:
+            val = entry.get(prop_key, _sentinel)
+            val_repr = repr(val)
+            value_counts[val_repr] = value_counts.get(val_repr, 0) + 1
+            if val_repr not in value_originals:
+                value_originals[val_repr] = val
+
+        if len(value_counts) == 1 and _sentinel not in [
+            value_originals[r] for r in value_counts
+        ]:
+            # All entries have the same value
+            only_repr = next(iter(value_counts))
+            common_properties[prop_key] = value_originals[only_repr]
+        else:
+            # Differing values
+            sorted_values = sorted(
+                value_counts.items(), key=lambda x: x[1], reverse=True
+            )
+            most_freq = value_originals[pick_most_frequent(sorted_values)]
+            longest_repr = pick_longest(sorted_values)
+            longest_val = value_originals[longest_repr]
+
+            differing.append(
+                PropertyVariant(
+                    property_name=prop_key,
+                    values=sorted_values,
+                    most_frequent=most_freq,
+                    longest=longest_val,
+                )
+            )
+
+    return HookVariants(
+        repo_url=repo_url,
+        hook_id=hook_id,
+        entries=entries,
+        entry_counts=entry_counts,
+        differing_properties=differing,
+        common_properties=common_properties,
+    )
+
+
+def merge_hook_entry(
+    hook_id: str, common: dict, resolutions: dict[str, object]
+) -> dict:
+    """Combine hook_id + common properties + resolved diffs into a final hook entry."""
+    result: dict = {"id": hook_id}
+    result.update(common)
+    result.update(resolutions)
+    return result
+
+
+def is_perfect_match(hook_entry: dict, reference: dict) -> bool:
+    """Semantic equality ignoring key order."""
+    return _canonical(hook_entry) == _canonical(reference)
+
+
+def format_variant_summary(variants: HookVariants) -> str:
+    """Human-readable summary of differences for display."""
+    if not variants.differing_properties:
+        return f"  {variants.hook_id}: all entries identical"
+
+    lines = [f"  {variants.hook_id}: {len(variants.entries)} variants found"]
+    for prop in variants.differing_properties:
+        lines.append(f"    {prop.property_name}:")
+        for val_repr, count in prop.values:
+            lines.append(f"      {val_repr} (x{count})")
+    return "\n".join(lines)
+
+
+def format_editor_content(prop: PropertyVariant) -> str:
+    """Text for click.edit() showing options with comment annotations."""
+    lines = [f"# Property: {prop.property_name}"]
+    lines.append("# Uncomment or edit the value you want to keep.")
+    lines.append("# Lines starting with # are ignored.")
+    lines.append("")
+    for val_repr, count in prop.values:
+        lines.append(f"# Option (x{count}): {val_repr}")
+    lines.append("")
+    lines.append("# Write the final YAML value below:")
+    lines.append("")
+    return "\n".join(lines)
+
+
+def parse_editor_result(text: str) -> object:
+    """Parse editor output: strip comment lines, parse remaining as YAML."""
+    if not text or not text.strip():
+        return None
+
+    # Strip comment lines
+    content_lines = [
+        line for line in text.splitlines() if not line.lstrip().startswith("#")
+    ]
+    content = "\n".join(content_lines).strip()
+
+    if not content:
+        return None
+
+    yaml = YAML()
+    return yaml.load(content)

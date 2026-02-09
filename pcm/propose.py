@@ -8,6 +8,8 @@ from pathlib import Path
 
 from ruamel.yaml import YAML
 
+from pcm.variants import is_perfect_match
+
 
 @dataclass(frozen=True)
 class HookProposal:
@@ -19,6 +21,7 @@ class HookProposal:
     best_rev: str
     count: int  # repos containing this (repo_url, hook_id)
     source_files: list[Path] = field(default_factory=list)
+    all_entries: list[dict] = field(default_factory=list)
 
 
 @dataclass(frozen=True)
@@ -111,10 +114,12 @@ def find_hook_proposals(
                     if key not in seen:
                         seen[key] = {
                             "hook_entry": dict(hook),
+                            "all_entries": [],
                             "revs": [],
                             "repos": set(),
                             "source_files": [],
                         }
+                    seen[key]["all_entries"].append(dict(hook))
                     seen[key]["repos"].add(repo_name)
                     if rev:
                         seen[key]["revs"].append(rev)
@@ -137,6 +142,7 @@ def find_hook_proposals(
             best_rev=best_rev,
             count=len(data["repos"]),
             source_files=data["source_files"],
+            all_entries=data["all_entries"],
         )
         repo_groups[repo_url].append(proposal)
 
@@ -296,3 +302,39 @@ def delete_hook_from_file(file_path: Path, repo_url: str, hook_id: str) -> bool:
     yaml.dump(out, buf)
     file_path.write_text(buf.getvalue())
     return True
+
+
+def delete_hook_if_matches(
+    file_path: Path, repo_url: str, hook_id: str, reference: dict
+) -> bool:
+    """Delete hook from file only if it perfectly matches reference.
+
+    Reads the file, finds the hook by (repo_url, hook_id), checks is_perfect_match().
+    If match, delegates to delete_hook_from_file(). Returns True if deleted.
+    """
+    if not file_path.is_file():
+        return False
+
+    yaml = YAML()
+    data = yaml.load(file_path.read_text())
+    if data is None:
+        return False
+
+    entries: list[dict] = []
+    if isinstance(data, list):
+        entries = data
+    elif isinstance(data, dict) and "repos" in data:
+        entries = data["repos"]
+    else:
+        return False
+
+    for entry in entries:
+        if not isinstance(entry, dict) or str(entry.get("repo", "")) != repo_url:
+            continue
+        for hook in entry.get("hooks", []):
+            if not isinstance(hook, dict) or str(hook.get("id", "")) != hook_id:
+                continue
+            if is_perfect_match(dict(hook), reference):
+                return delete_hook_from_file(file_path, repo_url, hook_id)
+
+    return False

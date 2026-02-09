@@ -1,5 +1,6 @@
 """CLI commands for PCM — Pre-Commit Manager."""
 
+import io
 import sys
 from pathlib import Path
 
@@ -15,11 +16,19 @@ from pcm.renderer import render_hooks, write_config
 from pcm.resolver import resolve_hooks
 from pcm.propose import (
     delete_hook_from_file,
+    delete_hook_if_matches,
     find_hook_proposals,
     load_existing_hook_ids,
     merge_hooks_into_file,
 )
-from pcm.simplify import find_redundant_hooks
+from pcm.simplify import find_redundant_hooks, find_variant_hooks
+from pcm.variants import (
+    collect_variants,
+    format_editor_content,
+    format_variant_summary,
+    merge_hook_entry,
+    parse_editor_result,
+)
 from pcm.updater import fetch_latest_tag, update_rev_in_file
 
 
@@ -46,6 +55,36 @@ def _ensure_local_in_gitignore(repo: Path) -> None:
     else:
         gitignore.write_text(entry + "\n")
     logger.info(f"Added {entry} to {gitignore}")
+
+
+def _rewrite_hook_in_file(
+    file_path: Path, repo_url: str, hook_id: str, new_entry: dict
+) -> None:
+    """Rewrite a specific hook entry in a YAML file with a new entry dict."""
+    yaml = YAML()
+    data = yaml.load(file_path.read_text())
+    if data is None:
+        return
+
+    entries: list[dict] = []
+    is_repos_dict = isinstance(data, dict) and "repos" in data
+    if isinstance(data, list):
+        entries = data
+    elif is_repos_dict:
+        entries = data["repos"]
+
+    for entry in entries:
+        if not isinstance(entry, dict) or str(entry.get("repo", "")) != repo_url:
+            continue
+        hooks = entry.get("hooks", [])
+        for i, hook in enumerate(hooks):
+            if isinstance(hook, dict) and str(hook.get("id", "")) == hook_id:
+                hooks[i] = new_entry
+                break
+
+    buf = io.StringIO()
+    yaml.dump(data, buf)
+    file_path.write_text(buf.getvalue())
 
 
 def _collect_all_hooks(repo: Path, config_dir: Path | None) -> list[HookFile]:
@@ -366,18 +405,70 @@ def simplify(
             continue
 
         redundant = find_redundant_hooks(all_hooks)
-        if not redundant:
-            logger.info(f"  No redundant hooks in {repo}")
+        if redundant:
+            for h in redundant:
+                if dry_run:
+                    logger.info(
+                        f"  Would remove: {h.path} (duplicate of {h.name} at a more generic level)"
+                    )
+                else:
+                    h.path.unlink()
+                    logger.info(f"  Removed: {h.path}")
+
+        # Variant pass: hooks with same name but different content
+        variant_groups = find_variant_hooks(all_hooks)
+        if not redundant and not variant_groups:
+            logger.info(f"  No redundant or variant hooks in {repo}")
             continue
 
-        for h in redundant:
+        for authority, override, variants in variant_groups:
+            logger.info(format_variant_summary(variants))
+
             if dry_run:
-                logger.info(
-                    f"  Would remove: {h.path} (duplicate of {h.name} at a more generic level)"
+                logger.info(f"  Would need resolution: {override.path}")
+                continue
+
+            # Resolve per-property
+            resolutions: dict[str, object] = {}
+            for prop in variants.differing_properties:
+                action = click.prompt(
+                    f"    {prop.property_name}: [f]requent / [l]ongest / [e]dit",
+                    type=click.Choice(["f", "l", "e"], case_sensitive=False),
+                    default="f",
                 )
-            else:
-                h.path.unlink()
-                logger.info(f"  Removed: {h.path}")
+                if action == "f":
+                    resolutions[prop.property_name] = prop.most_frequent
+                elif action == "l":
+                    resolutions[prop.property_name] = prop.longest
+                else:
+                    editor_text = format_editor_content(prop)
+                    edited = click.edit(editor_text)
+                    if edited:
+                        parsed = parse_editor_result(edited)
+                        if parsed is not None:
+                            resolutions[prop.property_name] = parsed
+                        else:
+                            resolutions[prop.property_name] = prop.most_frequent
+                    else:
+                        resolutions[prop.property_name] = prop.most_frequent
+
+            overall = click.prompt(
+                f"    Action for {override.path.name}: [k]eep override / [m]erge to authority / [d]elete override",
+                type=click.Choice(["k", "m", "d"], case_sensitive=False),
+                default="k",
+            )
+            if overall == "d":
+                override.path.unlink()
+                logger.info(f"  Deleted: {override.path}")
+            elif overall == "m":
+                merged = merge_hook_entry(
+                    variants.hook_id, variants.common_properties, resolutions
+                )
+                _rewrite_hook_in_file(
+                    authority.path, variants.repo_url, variants.hook_id, merged
+                )
+                override.path.unlink()
+                logger.info(f"  Merged into {authority.path}, removed {override.path}")
 
 
 @cli.command()
@@ -413,12 +504,18 @@ def simplify(
     default=3,
     help="Minimum occurrences to trigger a proposal.",
 )
+@click.option(
+    "--merge-variants/--no-merge-variants",
+    default=True,
+    help="Merge differing hook variants (default: merge).",
+)
 def propose(
     config_dir: str,
     root: str,
     recursive: bool,
     accept_all: bool,
     min_count: int,
+    merge_variants: bool,
 ) -> None:
     """Propose promoting common hooks to central config."""
     root_path = Path(root)
@@ -488,17 +585,73 @@ def propose(
                 f"— found in {hp.count} repos, best rev: {hp.best_rev}"
             )
 
+            # Variant merging
+            merged_entry = hp.hook_entry
+            if merge_variants and len(hp.all_entries) > 1:
+                variants = collect_variants(hp.repo_url, hp.hook_id, hp.all_entries)
+                if variants.differing_properties:
+                    logger.info(format_variant_summary(variants))
+                    resolutions: dict[str, object] = {}
+                    if accept_all:
+                        # Auto-pick most_frequent for all properties
+                        for prop in variants.differing_properties:
+                            resolutions[prop.property_name] = prop.most_frequent
+                    else:
+                        for prop in variants.differing_properties:
+                            strategy = click.prompt(
+                                f"    {prop.property_name}: [f]requent / [l]ongest / [e]dit",
+                                type=click.Choice(
+                                    ["f", "l", "e"], case_sensitive=False
+                                ),
+                                default="f",
+                            )
+                            if strategy == "f":
+                                resolutions[prop.property_name] = prop.most_frequent
+                            elif strategy == "l":
+                                resolutions[prop.property_name] = prop.longest
+                            else:
+                                editor_text = format_editor_content(prop)
+                                edited = click.edit(editor_text)
+                                if edited:
+                                    parsed = parse_editor_result(edited)
+                                    if parsed is not None:
+                                        resolutions[prop.property_name] = parsed
+                                    else:
+                                        resolutions[prop.property_name] = (
+                                            prop.most_frequent
+                                        )
+                                else:
+                                    resolutions[prop.property_name] = prop.most_frequent
+                    merged_entry = merge_hook_entry(
+                        hp.hook_id, variants.common_properties, resolutions
+                    )
+
             if accept_all:
                 action = "y"
             else:
                 action = click.prompt(
-                    f"  Accept {hp.hook_id}? [y]es/[n]o/[d]elete everywhere",
-                    type=click.Choice(["y", "n", "d"], case_sensitive=False),
+                    f"  Accept {hp.hook_id}? "
+                    "[y]es/[n]o/[ya] yes+delete matches/[yp] yes+delete all/[d]elete everywhere",
+                    type=click.Choice(
+                        ["y", "n", "ya", "yp", "d"], case_sensitive=False
+                    ),
                     default="y",
                 )
 
-            if action == "y":
-                accepted_hooks.append(hp.hook_entry)
+            if action in ("y", "ya", "yp"):
+                accepted_hooks.append(merged_entry)
+                if action == "ya":
+                    for src_file in hp.source_files:
+                        if delete_hook_if_matches(
+                            src_file, hp.repo_url, hp.hook_id, merged_entry
+                        ):
+                            logger.info(
+                                f"  Deleted matching {hp.hook_id} from {src_file}"
+                            )
+                elif action == "yp":
+                    for src_file in hp.source_files:
+                        if delete_hook_from_file(src_file, hp.repo_url, hp.hook_id):
+                            logger.info(f"  Deleted {hp.hook_id} from {src_file}")
             elif action == "d":
                 for src_file in hp.source_files:
                     if delete_hook_from_file(src_file, hp.repo_url, hp.hook_id):
