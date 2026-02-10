@@ -81,3 +81,43 @@ class TestWriteConfig:
         target.write_text("old content")
         write_config(target, "new content")
         assert target.read_text() == "new content"
+
+
+class TestLocalMetaRevStripping:
+    def test_local_repo_rev_stripped(self) -> None:
+        hooks = [
+            _resolved(
+                name="999_local",
+                priority=999,
+                yaml_content=(
+                    "- repo: local\n  rev: ''\n  hooks:\n    - id: my-local-hook\n"
+                ),
+            )
+        ]
+        output = render_hooks(hooks)
+        from ruamel.yaml import YAML
+
+        yaml = YAML()
+        doc = yaml.load(output.split("\n\n", 1)[-1])
+        for entry in doc["repos"]:
+            if entry["repo"] == "local":
+                assert "rev" not in entry
+
+    def test_meta_repo_rev_stripped(self) -> None:
+        hooks = [
+            _resolved(
+                name="999_meta",
+                priority=999,
+                yaml_content=(
+                    "- repo: meta\n  rev: ''\n  hooks:\n    - id: check-hooks-apply\n"
+                ),
+            )
+        ]
+        output = render_hooks(hooks)
+        from ruamel.yaml import YAML
+
+        yaml = YAML()
+        doc = yaml.load(output.split("\n\n", 1)[-1])
+        for entry in doc["repos"]:
+            if entry["repo"] == "meta":
+                assert "rev" not in entry

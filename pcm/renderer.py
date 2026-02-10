@@ -37,6 +37,11 @@ def render_hooks(hooks: list[ResolvedHook]) -> str:
         elif isinstance(loaded, dict) and "repos" in loaded:
             repos.extend(loaded["repos"])
 
+    # local/meta repos must not have a rev field
+    for entry in repos:
+        if isinstance(entry, dict) and entry.get("repo") in {"local", "meta"}:
+            entry.pop("rev", None)
+
     lines.append("")
 
     # Build the final YAML document

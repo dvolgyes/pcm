@@ -228,13 +228,19 @@ def merge_hooks_into_file(
             target_entry = entry
             break
 
+    is_local_or_meta = repo_url in {"local", "meta"}
+
     if target_entry is not None:
         existing_hooks = target_entry.get("hooks", [])
         target_entry["hooks"] = list(existing_hooks) + hooks_to_add
-        if rev:
+        if is_local_or_meta:
+            target_entry.pop("rev", None)
+        elif rev:
             target_entry["rev"] = rev
     else:
-        new_entry: dict = {"repo": repo_url, "rev": rev, "hooks": hooks_to_add}
+        new_entry: dict = {"repo": repo_url, "hooks": hooks_to_add}
+        if not is_local_or_meta and rev:
+            new_entry["rev"] = rev
         entries.append(new_entry)
 
     buf = io.StringIO()

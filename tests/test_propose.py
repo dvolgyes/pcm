@@ -3,8 +3,6 @@ from pathlib import Path
 from ruamel.yaml import YAML
 
 from pcm.propose import (
-    HookProposal,
-    RepoProposal,
     delete_hook_from_file,
     delete_hook_if_matches,
     extract_repo_slug,
@@ -445,6 +443,22 @@ class TestAllEntriesPopulated:
         args_seen = {tuple(e.get("args", [])) for e in hp.all_entries}
         assert ("--fix",) in args_seen
         assert ("--check",) in args_seen
+
+
+class TestMergeLocalMetaRepos:
+    def test_merge_local_repo_omits_rev(self, tmp_path: Path) -> None:
+        target = tmp_path / "999_detected_local.yaml"
+        merge_hooks_into_file(target, "local", "", [{"id": "my-hook"}])
+        yaml = YAML()
+        data = yaml.load(target.read_text())
+        assert "rev" not in data[0]
+
+    def test_merge_meta_repo_omits_rev(self, tmp_path: Path) -> None:
+        target = tmp_path / "999_detected_meta.yaml"
+        merge_hooks_into_file(target, "meta", "", [{"id": "check-hooks-apply"}])
+        yaml = YAML()
+        data = yaml.load(target.read_text())
+        assert "rev" not in data[0]
 
 
 class TestDeleteHookIfMatches:

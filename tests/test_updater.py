@@ -101,3 +101,27 @@ class TestUpdateRevInFile:
         hook_file.write_text("")
         updated = update_rev_in_file(hook_file, "v2.0.0")
         assert not updated
+
+    def test_strips_rev_from_local_repo(self, tmp_path: Path) -> None:
+        hook_file = tmp_path / "999_local.yaml"
+        hook_file.write_text("- repo: local\n  rev: ''\n  hooks:\n    - id: my-hook\n")
+        updated = update_rev_in_file(hook_file, "v2.0.0")
+        assert updated
+        from ruamel.yaml import YAML
+
+        yaml = YAML()
+        data = yaml.load(hook_file.read_text())
+        assert "rev" not in data[0]
+
+    def test_strips_rev_from_meta_repo(self, tmp_path: Path) -> None:
+        hook_file = tmp_path / "999_meta.yaml"
+        hook_file.write_text(
+            "- repo: meta\n  rev: ''\n  hooks:\n    - id: check-hooks-apply\n"
+        )
+        updated = update_rev_in_file(hook_file, "v2.0.0")
+        assert updated
+        from ruamel.yaml import YAML
+
+        yaml = YAML()
+        data = yaml.load(hook_file.read_text())
+        assert "rev" not in data[0]

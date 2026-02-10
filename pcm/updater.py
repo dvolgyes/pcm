@@ -51,7 +51,14 @@ def update_rev_in_file(hook_file: Path | str, new_rev: str) -> bool:
 
     changed = False
     for entry in data:
-        if isinstance(entry, dict) and "rev" in entry:
+        if not isinstance(entry, dict):
+            continue
+        # local/meta repos must not have a rev field
+        if entry.get("repo") in {"local", "meta"} and "rev" in entry:
+            del entry["rev"]
+            changed = True
+            continue
+        if "rev" in entry:
             old_rev = str(entry["rev"])
             if old_rev != new_rev:
                 entry["rev"] = new_rev
