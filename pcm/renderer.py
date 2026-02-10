@@ -13,44 +13,61 @@ _HEADER = """\
 """
 
 
+def _dump_entry(yaml: YAML, entry: dict[str, object]) -> str:
+    """Serialize a single repo entry as a YAML list item."""
+    buf = io.StringIO()
+    yaml.dump([entry], buf)
+    return buf.getvalue().rstrip("\n")
+
+
 def render_hooks(hooks: list[ResolvedHook]) -> str:
     """Render resolved hooks into a .pre-commit-config.yaml string."""
     yaml = YAML()
     yaml.default_flow_style = False
 
-    lines: list[str] = [_HEADER]
-    repos: list[dict[str, object]] = []
+    # Collect (comment, repo_entries) pairs
+    segments: list[tuple[str, list[dict[str, object]]]] = []
 
     for h in hooks:
+        also = f" (also in: {', '.join(h.also_in)})" if h.also_in else ""
         if h.disabled:
-            also = f" (also in: {', '.join(h.also_in)})" if h.also_in else ""
-            lines.append(f"# DISABLED: {h.name} from {h.source.value}{also}")
+            comment = f"# DISABLED: {h.name} from {h.source.value}{also}"
+            segments.append((comment, []))
             continue
 
-        also = f" (also in: {', '.join(h.also_in)})" if h.also_in else ""
-        lines.append(f"# Source: {h.filename} [{h.source.value}]{also}")
-
-        # Parse the yaml_content — it should be a list of repo entries
+        comment = f"# Source: {h.filename} [{h.source.value}]{also}"
+        entries: list[dict[str, object]] = []
         loaded = yaml.load(h.yaml_content)
         if isinstance(loaded, list):
-            repos.extend(loaded)
+            entries = loaded
         elif isinstance(loaded, dict) and "repos" in loaded:
-            repos.extend(loaded["repos"])
+            entries = loaded["repos"]
 
-    # local/meta repos must not have a rev field
-    for entry in repos:
-        if isinstance(entry, dict) and entry.get("repo") in {"local", "meta"}:
-            entry.pop("rev", None)
+        # local/meta repos must not have a rev field
+        for entry in entries:
+            if isinstance(entry, dict) and entry.get("repo") in {"local", "meta"}:
+                entry.pop("rev", None)
 
-    lines.append("")
+        segments.append((comment, entries))
 
-    # Build the final YAML document
-    doc = {"repos": repos} if repos else {"repos": []}
-    buf = io.StringIO()
-    yaml.dump(doc, buf)
-    lines.append(buf.getvalue())
+    # Serialize each entry separately, then join with comments
+    parts: list[str] = [_HEADER, "repos:"]
+    has_prior = False
 
-    return "\n".join(lines)
+    for comment, entries in segments:
+        if entries:
+            for entry in entries:
+                if has_prior:
+                    parts.append("")
+                parts.append(comment)
+                parts.append(_dump_entry(yaml, entry))
+                has_prior = True
+        else:
+            if has_prior:
+                parts.append("")
+            parts.append(comment)
+
+    return "\n".join(parts) + "\n"
 
 
 def write_config(target: Path | str, content: str) -> None:
