@@ -1,7 +1,9 @@
 """Pure variant analysis logic for hook configuration merging."""
 
 import json
+from collections.abc import Mapping
 from dataclasses import dataclass
+from typing import Any
 
 from ruamel.yaml import YAML
 
@@ -22,10 +24,10 @@ class HookVariants:
 
     repo_url: str
     hook_id: str
-    entries: list[dict]  # distinct hook_entry dicts
+    entries: list[dict[str, Any]]  # distinct hook_entry dicts
     entry_counts: list[int]  # count per distinct entry
     differing_properties: list[PropertyVariant]
-    common_properties: dict  # properties identical across all entries
+    common_properties: dict[str, Any]  # properties identical across all entries
 
 
 def _canonical(obj: object) -> str:
@@ -44,12 +46,12 @@ def pick_longest(values: list[tuple[str, int]]) -> str:
 
 
 def collect_variants(
-    repo_url: str, hook_id: str, all_entries: list[dict]
+    repo_url: str, hook_id: str, all_entries: list[dict[str, Any]]
 ) -> HookVariants:
     """Analyze variants for a (repo_url, hook_id) across all entries."""
     # Group identical entries by canonical form
     canonical_counts: dict[str, int] = {}
-    canonical_to_entry: dict[str, dict] = {}
+    canonical_to_entry: dict[str, dict[str, Any]] = {}
     for entry in all_entries:
         # Exclude "id" from comparison — it's always the same
         compare = {k: v for k, v in entry.items() if k != "id"}
@@ -72,7 +74,7 @@ def collect_variants(
 
     # Separate common vs differing properties
     _sentinel = object()
-    common_properties: dict = {}
+    common_properties: dict[str, Any] = {}
     differing: list[PropertyVariant] = []
 
     for prop_key in sorted(all_keys):
@@ -121,16 +123,18 @@ def collect_variants(
 
 
 def merge_hook_entry(
-    hook_id: str, common: dict, resolutions: dict[str, object]
-) -> dict:
+    hook_id: str, common: dict[str, Any], resolutions: Mapping[str, Any]
+) -> dict[str, Any]:
     """Combine hook_id + common properties + resolved diffs into a final hook entry."""
-    result: dict = {"id": hook_id}
+    result: dict[str, Any] = {"id": hook_id}
     result.update(common)
     result.update(resolutions)
     return result
 
 
-def is_perfect_match(hook_entry: dict, reference: dict) -> bool:
+def is_perfect_match(
+    hook_entry: Mapping[str, Any], reference: Mapping[str, Any]
+) -> bool:
     """Semantic equality ignoring key order."""
     return _canonical(hook_entry) == _canonical(reference)
 

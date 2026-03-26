@@ -1,4 +1,3 @@
-import re
 from pathlib import Path
 
 import pytest
@@ -107,25 +106,21 @@ class TestValidateHooks:
         d.mkdir()
         (d / "050_low.yaml").write_text("repos:\n")
         hooks = collect_hooks(d, SourceLevel.CENTRAL)
-        with pytest.raises(
-            ValueError, match=re.escape("priority 50 out of range [100, 999]")
-        ):
-            validate_hooks(hooks)
+        # Should not raise — all levels allow 0-999
+        validate_hooks(hooks)
 
     def test_project_priority_range(self, tmp_path: Path) -> None:
         d = tmp_path / "project"
         d.mkdir()
         (d / "005_low.yaml").write_text("repos:\n")
         hooks = collect_hooks(d, SourceLevel.PROJECT)
-        with pytest.raises(
-            ValueError, match=re.escape("priority 5 out of range [10, 999]")
-        ):
-            validate_hooks(hooks)
+        # Should not raise — all levels allow 0-999
+        validate_hooks(hooks)
 
     def test_local_full_range(self, tmp_path: Path) -> None:
         d = tmp_path / "local"
         d.mkdir()
         (d / "001_early.yaml").write_text("repos:\n")
         hooks = collect_hooks(d, SourceLevel.LOCAL)
-        # Should not raise — local has full range 0-999
+        # Should not raise — all levels allow 0-999
         validate_hooks(hooks)

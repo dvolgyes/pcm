@@ -227,3 +227,5 @@ __marimo__/
 *.gsplat
 *.spz
 *.sog
+default-configs/
+.pre-commit-local-config.d/

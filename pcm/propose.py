@@ -3,8 +3,10 @@
 import io
 import re
 from collections import defaultdict
+from collections.abc import Mapping
 from dataclasses import dataclass, field
 from pathlib import Path
+from typing import Any
 
 from ruamel.yaml import YAML
 
@@ -17,11 +19,13 @@ class HookProposal:
 
     repo_url: str
     hook_id: str
-    hook_entry: dict  # individual hook dict, e.g. {"id": "ruff", "args": [...]}
+    hook_entry: dict[
+        str, Any
+    ]  # individual hook dict, e.g. {"id": "ruff", "args": [...]}
     best_rev: str
     count: int  # repos containing this (repo_url, hook_id)
     source_files: list[Path] = field(default_factory=list)
-    all_entries: list[dict] = field(default_factory=list)
+    all_entries: list[dict[str, Any]] = field(default_factory=list)
 
 
 @dataclass(frozen=True)
@@ -75,7 +79,7 @@ def find_hook_proposals(
     yaml = YAML()
 
     # (repo_url, hook_id) -> {hook_entry, revs, repos, source_files}
-    seen: dict[tuple[str, str], dict] = {}
+    seen: dict[tuple[str, str], dict[str, Any]] = {}
 
     for repo_name, content_pairs in repo_contents.items():
         # Deduplicate within a single repo
@@ -86,7 +90,7 @@ def find_hook_proposals(
             if loaded is None:
                 continue
 
-            entries: list[dict] = []
+            entries: list[dict[str, Any]] = []
             if isinstance(loaded, list):
                 entries = loaded
             elif isinstance(loaded, dict) and "repos" in loaded:
@@ -180,7 +184,7 @@ def load_existing_hook_ids(target_path: Path) -> set[str]:
     if data is None:
         return set()
 
-    entries: list[dict] = []
+    entries: list[dict[str, Any]] = []
     if isinstance(data, list):
         entries = data
     elif isinstance(data, dict) and "repos" in data:
@@ -195,19 +199,19 @@ def load_existing_hook_ids(target_path: Path) -> set[str]:
 
 
 def merge_hooks_into_file(
-    target_path: Path, repo_url: str, rev: str, new_hooks: list[dict]
+    target_path: Path, repo_url: str, rev: str, new_hooks: list[dict[str, Any]]
 ) -> None:
     """Create or append hooks to a proposal file, skipping duplicates by hook_id."""
     yaml = YAML()
     yaml.default_flow_style = False
 
     existing_ids: set[str] = set()
-    entries: list[dict] = []
+    entries: list[dict[str, Any]] = []
 
     if target_path.is_file():
         data = yaml.load(target_path.read_text())
         if isinstance(data, list):
-            entries = list(data)
+            entries = [e for e in data if isinstance(e, dict)]
         elif isinstance(data, dict) and "repos" in data:
             entries = list(data["repos"])
 
@@ -238,7 +242,7 @@ def merge_hooks_into_file(
         elif rev:
             target_entry["rev"] = rev
     else:
-        new_entry: dict = {"repo": repo_url, "hooks": hooks_to_add}
+        new_entry: dict[str, Any] = {"repo": repo_url, "hooks": hooks_to_add}
         if not is_local_or_meta and rev:
             new_entry["rev"] = rev
         entries.append(new_entry)
@@ -265,7 +269,7 @@ def delete_hook_from_file(file_path: Path, repo_url: str, hook_id: str) -> bool:
 
     # Determine structure: list of entries or dict with "repos" key
     is_repos_dict = isinstance(data, dict) and "repos" in data
-    entries: list[dict] = []
+    entries: list[dict[str, Any]] = []
     if isinstance(data, list):
         entries = data
     elif is_repos_dict:
@@ -274,7 +278,7 @@ def delete_hook_from_file(file_path: Path, repo_url: str, hook_id: str) -> bool:
         return False
 
     modified = False
-    entries_to_keep: list[dict] = []
+    entries_to_keep: list[dict[str, Any]] = []
     for entry in entries:
         if not isinstance(entry, dict) or str(entry.get("repo", "")) != repo_url:
             entries_to_keep.append(entry)
@@ -311,7 +315,7 @@ def delete_hook_from_file(file_path: Path, repo_url: str, hook_id: str) -> bool:
 
 
 def delete_hook_if_matches(
-    file_path: Path, repo_url: str, hook_id: str, reference: dict
+    file_path: Path, repo_url: str, hook_id: str, reference: Mapping[str, Any]
 ) -> bool:
     """Delete hook from file only if it perfectly matches reference.
 
@@ -326,7 +330,7 @@ def delete_hook_if_matches(
     if data is None:
         return False
 
-    entries: list[dict] = []
+    entries: list[dict[str, Any]] = []
     if isinstance(data, list):
         entries = data
     elif isinstance(data, dict) and "repos" in data:

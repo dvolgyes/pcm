@@ -41,7 +41,7 @@ class TestHookFile:
             content="",
         )
         with pytest.raises(FrozenInstanceError):
-            hf.priority = 99  # type: ignore[misc]
+            hf.priority = 99  # type: ignore
 
     def test_disable_file(self) -> None:
         hf = HookFile(
@@ -82,4 +82,4 @@ class TestResolvedHook:
             also_in=[],
         )
         with pytest.raises(FrozenInstanceError):
-            rh.disabled = True  # type: ignore[misc]
+            rh.disabled = True  # type: ignore

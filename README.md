@@ -46,7 +46,7 @@ Examples: `050_ruff.yaml`, `200_mypy.yaml`, `050_ruff.DISABLE`
 Each source level restricts which priorities are allowed:
 
 | Level | Range | Directory |
-|---------|-----------|-------------------------------|
+| ------- | --------- | ----------------------------- |
 | Central | 100 – 999 | Specified via `--config DIR` |
 | Project | 10 – 999 | `.pre-commit-config.d/` |
 | Local | 0 – 999 | `.pre-commit-local-config.d/` |
@@ -101,7 +101,7 @@ pcm render [OPTIONS]
 ```
 
 | Option | Description |
-|-------------------|--------------------------------------------------------------|
+| ----------------- | ------------------------------------------------------------ |
 | `--config DIR` | Central hooks directory |
 | `--root DIR` | Root directory to scan for repos (default: `.`) |
 | `--all` | Apply to all git repos under root |
@@ -137,7 +137,7 @@ pcm update [OPTIONS]
 ```
 
 | Option | Description |
-|-------------------|-----------------------------------------------------------|
+| ----------------- | --------------------------------------------------------- |
 | `--config DIR` | Central hooks directory |
 | `--root DIR` | Root directory to scan (default: `.`) |
 | `--all` | Update all source levels (default when nothing specified) |
@@ -166,7 +166,7 @@ pcm check-install [OPTIONS]
 ```
 
 | Option | Description |
-|-------------------|---------------------------------------|
+| ----------------- | ------------------------------------- |
 | `--root DIR` | Root directory to scan (default: `.`) |
 | `-r, --recursive` | Include nested repos |
 
@@ -187,7 +187,7 @@ pcm simplify [OPTIONS]
 ```
 
 | Option | Description |
-|-------------------|----------------------------------------------------|
+| ----------------- | -------------------------------------------------- |
 | `--config DIR` | Central hooks directory |
 | `--root DIR` | Root directory to scan (default: `.`) |
 | `--dry-run` | Show what would be removed/resolved without acting |
@@ -224,7 +224,7 @@ pcm propose [OPTIONS]
 ```
 
 | Option | Description |
-|---------------------------------------|----------------------------------------------------------|
+| ---------------------------------------- | ----------------------------------------------------------- |
 | `--config DIR` (required) | Central hooks directory (where proposals are written) |
 | `--root DIR` | Root directory to scan (default: `.`) |
 | `-r, --recursive` | Include nested repos |

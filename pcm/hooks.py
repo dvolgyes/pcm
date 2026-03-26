@@ -8,8 +8,8 @@ from pcm.models import HookFile, SourceLevel
 _FILENAME_RE = re.compile(r"^(\d{3})_(.+)\.(yaml|DISABLE)$")
 
 _PRIORITY_RANGES: dict[SourceLevel, tuple[int, int]] = {
-    SourceLevel.CENTRAL: (100, 999),
-    SourceLevel.PROJECT: (10, 999),
+    SourceLevel.CENTRAL: (0, 999),
+    SourceLevel.PROJECT: (0, 999),
     SourceLevel.LOCAL: (0, 999),
 }
 

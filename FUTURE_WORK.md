@@ -7,7 +7,7 @@ format-agnostic. The coupling lives mostly in parsing/rendering semantics and
 field names.
 
 | Module | Reusability | Coupling |
-|---|---|---|
+| ----------------------------------------------------- | ----------- | --------------------------------------------------- |
 | `models.py` (SourceLevel, HookFile, ResolvedHook) | ~100% | Field name `yaml_content` only |
 | `resolver.py` (layered resolution) | 100% | None — pure composition logic |
 | `hooks.py` (filename parsing, collection, validation) | ~90% | `.yaml`/`.DISABLE` extensions hardcoded in regex |
