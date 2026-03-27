@@ -3,6 +3,7 @@ from pathlib import Path
 import pytest
 
 from pcm.hooks import (
+    check_hook_schema,
     collect_hooks,
     parse_hook_filename,
     sanitize_yaml_text,
@@ -157,3 +158,70 @@ class TestSanitizeYamlText:
         assert len(hooks) == 1
         assert "\u2018" not in hooks[0].content
         assert "'v1.0.0'" in hooks[0].content
+
+
+class TestCheckHookSchema:
+    def test_valid_hook(self) -> None:
+        data = [
+            {
+                "repo": "https://github.com/foo/bar",
+                "rev": "v1.0.0",
+                "hooks": [{"id": "foo"}],
+            }
+        ]
+        assert check_hook_schema(data, "test.yaml") == []
+
+    def test_local_repo_skips_hooks_check(self) -> None:
+        data = [{"repo": "local", "hooks": [{"id": "my-hook"}]}]
+        assert check_hook_schema(data, "test.yaml") == []
+
+    def test_meta_repo_skips_hooks_check(self) -> None:
+        data = [{"repo": "meta", "hooks": [{"id": "check-hooks-apply"}]}]
+        assert check_hook_schema(data, "test.yaml") == []
+
+    def test_not_a_list(self) -> None:
+        violations = check_hook_schema({"repo": "foo"}, "bad.yaml")
+        assert len(violations) == 1
+        assert "top-level" in violations[0]
+
+    def test_missing_repo_key(self) -> None:
+        violations = check_hook_schema([{"rev": "v1.0.0"}], "bad.yaml")
+        assert any("'repo'" in v for v in violations)
+
+    def test_missing_hooks_key(self) -> None:
+        data = [{"repo": "https://github.com/foo/bar", "rev": "v1.0.0"}]
+        violations = check_hook_schema(data, "bad.yaml")
+        assert any("'hooks'" in v for v in violations)
+
+    def test_hook_missing_id(self) -> None:
+        data = [
+            {
+                "repo": "https://github.com/foo/bar",
+                "rev": "v1.0.0",
+                "hooks": [{"args": ["--fix"]}],
+            }
+        ]
+        violations = check_hook_schema(data, "bad.yaml")
+        assert any("'id'" in v for v in violations)
+
+    def test_collect_hooks_warns_on_schema_violation(self, tmp_path: Path) -> None:
+        from unittest.mock import patch
+
+        d = tmp_path / "hooks"
+        d.mkdir()
+        # Missing 'hooks:' key — like the uv_secure bug
+        (d / "050_bad.yaml").write_text(
+            "- repo: https://github.com/foo/bar\n  rev: v1.0.0\n"
+        )
+        with patch("pcm.hooks.logger") as mock_logger:
+            hooks = collect_hooks(d, SourceLevel.CENTRAL)
+        assert len(hooks) == 1  # still collected
+        warning_msgs = [str(c.args[0]) for c in mock_logger.warning.call_args_list]
+        assert any("'hooks'" in m for m in warning_msgs)
+
+    def test_collect_hooks_skips_malformed_yaml(self, tmp_path: Path) -> None:
+        d = tmp_path / "hooks"
+        d.mkdir()
+        (d / "050_bad.yaml").write_text(": invalid: [\n")
+        hooks = collect_hooks(d, SourceLevel.CENTRAL)
+        assert len(hooks) == 0

@@ -2,6 +2,10 @@
 
 import re
 from pathlib import Path
+from typing import cast
+
+from loguru import logger
+from ruamel.yaml import YAML
 
 from pcm.models import HookFile, SourceLevel
 
@@ -26,6 +30,37 @@ def sanitize_yaml_text(text: str) -> str:
     for src, dst in _UNICODE_SANITIZE:
         text = text.replace(src, dst)
     return text
+
+
+def check_hook_schema(data: object, filename: str) -> list[str]:
+    """Return schema violation messages for a parsed hook YAML file (empty = valid)."""
+    if not isinstance(data, list):
+        return [f"{filename}: top-level must be a list of repo entries"]
+    violations: list[str] = []
+    for i, entry in enumerate(data):
+        if not isinstance(entry, dict):
+            violations.append(f"{filename}: entry {i} must be a mapping")
+            continue
+        entry_dict = cast("dict[str, object]", entry)
+        if "repo" not in entry_dict:
+            violations.append(f"{filename}: entry {i} missing required key 'repo'")
+            continue
+        repo = str(entry_dict["repo"])
+        if repo in {"local", "meta"}:
+            continue
+        if "hooks" not in entry_dict:
+            violations.append(f"{filename}: repo {repo!r} missing required key 'hooks'")
+            continue
+        hooks = entry_dict["hooks"]
+        if not isinstance(hooks, list):
+            violations.append(f"{filename}: repo {repo!r} 'hooks' must be a list")
+            continue
+        for j, hook in enumerate(hooks):
+            if not isinstance(hook, dict) or "id" not in hook:
+                violations.append(
+                    f"{filename}: repo {repo!r} hook {j} missing required key 'id'"
+                )
+    return violations
 
 
 _PRIORITY_RANGES: dict[SourceLevel, tuple[int, int]] = {
@@ -62,7 +97,17 @@ def collect_hooks(directory: Path | str, source: SourceLevel) -> list[HookFile]:
         except ValueError:
             continue
 
-        content = "" if is_disable else sanitize_yaml_text(p.read_text())
+        if is_disable:
+            content = ""
+        else:
+            content = sanitize_yaml_text(p.read_text())
+            try:
+                parsed = YAML().load(content)
+            except Exception as e:
+                logger.warning(f"Skipping malformed YAML in {p}: {e}")
+                continue
+            for msg in check_hook_schema(parsed, p.name):
+                logger.warning(msg)
         hooks.append(
             HookFile(
                 path=p,
