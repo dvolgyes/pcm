@@ -2,7 +2,12 @@ from pathlib import Path
 
 import pytest
 
-from pcm.hooks import collect_hooks, parse_hook_filename, validate_hooks
+from pcm.hooks import (
+    collect_hooks,
+    parse_hook_filename,
+    sanitize_yaml_text,
+    validate_hooks,
+)
 from pcm.models import SourceLevel
 
 
@@ -124,3 +129,31 @@ class TestValidateHooks:
         hooks = collect_hooks(d, SourceLevel.LOCAL)
         # Should not raise — all levels allow 0-999
         validate_hooks(hooks)
+
+
+class TestSanitizeYamlText:
+    def test_smart_quotes_replaced(self) -> None:
+        assert sanitize_yaml_text("\u2018hello\u2019") == "'hello'"
+        assert sanitize_yaml_text("\u201chello\u201d") == '"hello"'
+
+    def test_unicode_dashes_replaced(self) -> None:
+        assert sanitize_yaml_text("foo\u2013bar") == "foo-bar"
+        assert sanitize_yaml_text("foo\u2014bar") == "foo-bar"
+        assert sanitize_yaml_text("foo\u2011bar") == "foo-bar"
+        assert sanitize_yaml_text("foo\u2012bar") == "foo-bar"
+
+    def test_ascii_text_unchanged(self) -> None:
+        text = "- repo: https://github.com/foo\n  rev: v1.0.0\n"
+        assert sanitize_yaml_text(text) == text
+
+    def test_collect_hooks_sanitizes_content(self, tmp_path: Path) -> None:
+        d = tmp_path / "hooks"
+        d.mkdir()
+        # Write a file with a smart quote in a string value
+        (d / "100_test.yaml").write_text(
+            "- repo: https://github.com/foo\n  rev: \u2018v1.0.0\u2019\n  hooks:\n  - id: foo\n"
+        )
+        hooks = collect_hooks(d, SourceLevel.CENTRAL)
+        assert len(hooks) == 1
+        assert "\u2018" not in hooks[0].content
+        assert "'v1.0.0'" in hooks[0].content

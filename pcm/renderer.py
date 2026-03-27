@@ -5,6 +5,7 @@ from pathlib import Path
 
 from ruamel.yaml import YAML
 
+from pcm.hooks import sanitize_yaml_text
 from pcm.models import ResolvedHook
 
 _HEADER = """\
@@ -37,7 +38,7 @@ def render_hooks(hooks: list[ResolvedHook]) -> str:
 
         comment = f"# Source: {h.filename} [{h.source.value}]{also}"
         entries: list[dict[str, object]] = []
-        loaded = yaml.load(h.yaml_content)
+        loaded = yaml.load(sanitize_yaml_text(h.yaml_content))
         if isinstance(loaded, list):
             entries = loaded
         elif isinstance(loaded, dict) and "repos" in loaded:

@@ -7,6 +7,8 @@ import git as gitpython
 from loguru import logger
 from ruamel.yaml import YAML
 
+from pcm.hooks import sanitize_yaml_text
+
 
 def _fetch_latest_tag_git(repo_url: str) -> str | None:
     """Fetch latest tag via git ls-remote (no rate limits, no auth)."""
@@ -43,7 +45,7 @@ def update_rev_in_file(hook_file: Path | str, new_rev: str) -> bool:
 
     yaml = YAML()
     yaml.preserve_quotes = True
-    content = hook_file.read_text()
+    content = sanitize_yaml_text(hook_file.read_text())
     try:
         data = yaml.load(content)
     except Exception as e:

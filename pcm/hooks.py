@@ -7,6 +7,27 @@ from pcm.models import HookFile, SourceLevel
 
 _FILENAME_RE = re.compile(r"^(\d{3})_(.+)\.(yaml|DISABLE)$")
 
+# Unicode characters that look like YAML syntax chars but cause parse failures.
+_UNICODE_SANITIZE: list[tuple[str, str]] = [
+    ("\u2018", "'"),  # LEFT SINGLE QUOTATION MARK
+    ("\u2019", "'"),  # RIGHT SINGLE QUOTATION MARK
+    ("\u201c", '"'),  # LEFT DOUBLE QUOTATION MARK
+    ("\u201d", '"'),  # RIGHT DOUBLE QUOTATION MARK
+    ("\u2013", "-"),  # EN DASH
+    ("\u2014", "-"),  # EM DASH
+    ("\u2011", "-"),  # NON-BREAKING HYPHEN
+    ("\u2012", "-"),  # FIGURE DASH
+    ("\u00ad", "-"),  # SOFT HYPHEN
+]
+
+
+def sanitize_yaml_text(text: str) -> str:
+    """Replace ambiguous Unicode lookalikes with their ASCII equivalents."""
+    for src, dst in _UNICODE_SANITIZE:
+        text = text.replace(src, dst)
+    return text
+
+
 _PRIORITY_RANGES: dict[SourceLevel, tuple[int, int]] = {
     SourceLevel.CENTRAL: (0, 999),
     SourceLevel.PROJECT: (0, 999),
@@ -41,7 +62,7 @@ def collect_hooks(directory: Path | str, source: SourceLevel) -> list[HookFile]:
         except ValueError:
             continue
 
-        content = "" if is_disable else p.read_text()
+        content = "" if is_disable else sanitize_yaml_text(p.read_text())
         hooks.append(
             HookFile(
                 path=p,
