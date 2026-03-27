@@ -44,7 +44,11 @@ def update_rev_in_file(hook_file: Path | str, new_rev: str) -> bool:
     yaml = YAML()
     yaml.preserve_quotes = True
     content = hook_file.read_text()
-    data = yaml.load(content)
+    try:
+        data = yaml.load(content)
+    except Exception as e:
+        logger.warning(f"Skipping malformed file {hook_file}: {e}")
+        return False
 
     if not isinstance(data, list):
         return False

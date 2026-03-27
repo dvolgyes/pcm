@@ -183,6 +183,17 @@ class TestUpdateCommand:
         result = runner.invoke(cli, ["update", "--root", str(tmp_path)])
         assert result.exit_code == 0
 
+    def test_update_skips_malformed_file(self, tmp_path: Path) -> None:
+        repo = _make_repo(tmp_path / "repo", with_config_d=True)
+        _write_hook(repo / ".pre-commit-config.d", "050_bad.yaml", ": invalid: [\n")
+
+        runner = CliRunner()
+        with patch("pcm.cli.fetch_latest_tag", return_value="v2.0.0"):
+            result = runner.invoke(
+                cli, ["update", "--root", str(tmp_path), "--project"]
+            )
+        assert result.exit_code == 0
+
 
 class TestCheckInstallCommand:
     def test_check_install_missing(self, tmp_path: Path) -> None:

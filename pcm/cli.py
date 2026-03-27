@@ -273,7 +273,11 @@ def update(
     def _process_hooks(hooks: list[HookFile], label: str) -> None:
         for hook in hooks:
             yaml = YAML()
-            data = yaml.load(hook.content)
+            try:
+                data = yaml.load(hook.content)
+            except Exception as e:
+                logger.warning(f"Skipping malformed file {hook.path}: {e}")
+                continue
             if not isinstance(data, list):
                 continue
 

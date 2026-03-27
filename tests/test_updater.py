@@ -125,3 +125,9 @@ class TestUpdateRevInFile:
         yaml = YAML()
         data = yaml.load(hook_file.read_text())
         assert "rev" not in data[0]
+
+    def test_malformed_yaml_returns_false(self, tmp_path: Path) -> None:
+        hook_file = tmp_path / "100_bad.yaml"
+        hook_file.write_text(": invalid: yaml: [\n")
+        updated = update_rev_in_file(hook_file, "v2.0.0")
+        assert not updated
