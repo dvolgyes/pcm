@@ -203,6 +203,17 @@ class TestFormatVariantSummary:
         summary = format_variant_summary(variants)
         assert "no differences" in summary.lower() or "identical" in summary.lower()
 
+    def test_missing_properties_are_readable(self) -> None:
+        entries = [
+            {"id": "ruff"},
+            {"id": "ruff"},
+            {"id": "ruff", "args": ["--fix"]},
+        ]
+        variants = collect_variants("https://github.com/org/ruff", "ruff", entries)
+        summary = format_variant_summary(variants)
+        assert "<missing>" in summary
+        assert "<object object at" not in summary
+
 
 class TestFormatEditorContent:
     def test_contains_values(self) -> None:

@@ -8,6 +8,16 @@ from typing import Any
 from ruamel.yaml import YAML
 
 
+class _MissingPropertyValue:
+    """Marker for a property absent from a hook entry."""
+
+    def __repr__(self) -> str:
+        return "<missing>"
+
+
+_MISSING_PROPERTY = _MissingPropertyValue()
+
+
 @dataclass(frozen=True)
 class PropertyVariant:
     """A single property that differs across hook entries."""
@@ -33,6 +43,11 @@ class HookVariants:
 def _canonical(obj: object) -> str:
     """Canonical JSON string for comparison."""
     return json.dumps(obj, sort_keys=True)
+
+
+def _is_missing_property(value: object) -> bool:
+    """Return whether a variant value represents an absent property."""
+    return value is _MISSING_PROPERTY
 
 
 def pick_most_frequent(values: list[tuple[str, int]]) -> str:
@@ -73,7 +88,6 @@ def collect_variants(
         all_keys.update(k for k in entry if k != "id")
 
     # Separate common vs differing properties
-    _sentinel = object()
     common_properties: dict[str, Any] = {}
     differing: list[PropertyVariant] = []
 
@@ -82,15 +96,15 @@ def collect_variants(
         value_counts: dict[str, int] = {}
         value_originals: dict[str, object] = {}
         for entry in all_entries:
-            val = entry.get(prop_key, _sentinel)
+            val = entry.get(prop_key, _MISSING_PROPERTY)
             val_repr = repr(val)
             value_counts[val_repr] = value_counts.get(val_repr, 0) + 1
             if val_repr not in value_originals:
                 value_originals[val_repr] = val
 
-        if len(value_counts) == 1 and _sentinel not in [
-            value_originals[r] for r in value_counts
-        ]:
+        if len(value_counts) == 1 and not any(
+            _is_missing_property(value_originals[r]) for r in value_counts
+        ):
             # All entries have the same value
             only_repr = next(iter(value_counts))
             common_properties[prop_key] = value_originals[only_repr]
@@ -128,7 +142,9 @@ def merge_hook_entry(
     """Combine hook_id + common properties + resolved diffs into a final hook entry."""
     result: dict[str, Any] = {"id": hook_id}
     result.update(common)
-    result.update(resolutions)
+    for property_name, value in resolutions.items():
+        if not _is_missing_property(value):
+            result[property_name] = value
     return result
 
 
