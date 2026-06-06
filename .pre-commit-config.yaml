@@ -2,6 +2,13 @@
 # Changes will be overwritten on next `pcm render`.
 
 repos:
+# Source: 050_uv_secure.yaml [central]
+- repo: https://github.com/owenlamont/uv-secure
+  rev: 0.17.0
+  hooks:
+  - id: uv-secure
+    always_run: true
+
 # Source: 100_standard_pre-commit_hooks.yaml [central]
 - repo: https://github.com/pre-commit/pre-commit-hooks
   rev: v6.0.0
@@ -36,19 +43,27 @@ repos:
 
 # Source: 201_ruff.yaml [central]
 - repo: https://github.com/astral-sh/ruff-pre-commit
-  rev: v0.15.0
+  rev: v0.15.8
   hooks:
+
   - id: ruff-check
+    name: ruff-check (tests)
+    files: ^tests/
     args:
     - --fix
-    - --exclude
-    - tests/
-    - --extend-select=ANN,YTT,ASYNC,C4,T20,RET,SIM,PTH,FLY,NPY,PD,N,UP,FURB,RUF,TID251
+
+  - id: ruff-check
+    name: ruff-check (extended)
+    exclude: ^tests/
+    args:
+    - --fix
+    - --extend-select=ANN,YTT,ASYNC,C4,T20,RET,SIM,PTH,FLY,NPY,PD,N,UP,FURB,RUF
     - --config
     - |
       [lint.flake8-tidy-imports.banned-api]
       "osgeo".msg = "Use `rasterio` (preferred) or `geopandas`/`shapely` (if necessary) instead."
       "os.path".msg = "Use the modern `pathlib` module instead of `os.path`."
+
   - id: ruff-format
 
 # Source: 300_mdformat.yaml [central]
@@ -60,20 +75,21 @@ repos:
     - mdformat-ruff
     - ruff
 
-# Source: 400_ty_local.yaml [central]
-- repo: local
+# Source: 410_uv-secure.yaml [central]
+- repo: https://github.com/owenlamont/uv-secure
+  rev: v0.17.2
   hooks:
-  - id: ty
-    name: ty check
-    entry: uvx ty check . --ignore unresolved-import
-    language: system
-    types: [python]
+  - id: uv-secure
+    args: [.]
+    always_run: true
+    pass_filenames: false
 
 # Source: 450_mypy.yaml [central]
 - repo: https://github.com/pre-commit/mirrors-mypy
   rev: v1.19.1
   hooks:
   - id: mypy
+    exclude: ^tests/
     args: [--ignore-missing-imports, --strict]
     additional_dependencies: [types-requests, types-click, types-setuptools]
 
