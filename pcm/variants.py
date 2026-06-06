@@ -16,6 +16,7 @@ class _MissingPropertyValue:
 
 
 _MISSING_PROPERTY = _MissingPropertyValue()
+_MISSING_REPR = repr(_MISSING_PROPERTY)
 
 
 @dataclass(frozen=True)
@@ -48,6 +49,13 @@ def _canonical(obj: object) -> str:
 def _is_missing_property(value: object) -> bool:
     """Return whether a variant value represents an absent property."""
     return value is _MISSING_PROPERTY
+
+
+def _format_variant_value(value_repr: str) -> str:
+    """Format a variant value for human-facing output."""
+    if value_repr == _MISSING_REPR:
+        return "(not set)"
+    return value_repr
 
 
 def pick_most_frequent(values: list[tuple[str, int]]) -> str:
@@ -164,7 +172,7 @@ def format_variant_summary(variants: HookVariants) -> str:
     for prop in variants.differing_properties:
         lines.append(f"    {prop.property_name}:")
         for val_repr, count in prop.values:
-            lines.append(f"      {val_repr} (x{count})")
+            lines.append(f"      {_format_variant_value(val_repr)} (x{count})")
     return "\n".join(lines)
 
 
@@ -175,7 +183,7 @@ def format_editor_content(prop: PropertyVariant) -> str:
     lines.append("# Lines starting with # are ignored.")
     lines.append("")
     for val_repr, count in prop.values:
-        lines.append(f"# Option (x{count}): {val_repr}")
+        lines.append(f"# Option (x{count}): {_format_variant_value(val_repr)}")
     lines.append("")
     lines.append("# Write the final YAML value below:")
     lines.append("")

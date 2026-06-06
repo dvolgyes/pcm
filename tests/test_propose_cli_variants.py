@@ -63,7 +63,8 @@ class TestProposeCliVariants:
         )
 
         assert result.exit_code == 0
-        assert "<missing>" in result.output
+        assert "(not set)" in result.output
+        assert "<missing>" not in result.output
         assert "<object object at" not in result.output
 
         target = central / "999_detected_astral-sh_ruff-pre-commit.yaml"
