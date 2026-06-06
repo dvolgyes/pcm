@@ -3,6 +3,7 @@
 import io
 import sys
 from pathlib import Path
+from typing import Any, cast
 
 import click
 from loguru import logger
@@ -58,7 +59,7 @@ def _ensure_local_in_gitignore(repo: Path) -> None:
 
 
 def _rewrite_hook_in_file(
-    file_path: Path, repo_url: str, hook_id: str, new_entry: dict
+    file_path: Path, repo_url: str, hook_id: str, new_entry: dict[str, Any]
 ) -> None:
     """Rewrite a specific hook entry in a YAML file with a new entry dict."""
     yaml = YAML()
@@ -66,12 +67,12 @@ def _rewrite_hook_in_file(
     if data is None:
         return
 
-    entries: list[dict] = []
+    entries: list[dict[str, Any]] = []
     is_repos_dict = isinstance(data, dict) and "repos" in data
     if isinstance(data, list):
-        entries = data
+        entries = cast("list[dict[str, Any]]", data)
     elif is_repos_dict:
-        entries = data["repos"]
+        entries = cast("list[dict[str, Any]]", data["repos"])
 
     for entry in entries:
         if not isinstance(entry, dict) or str(entry.get("repo", "")) != repo_url:
@@ -575,7 +576,7 @@ def propose(
         total_hooks = len(rp.hooks)
 
         # Per-hook prompts (hooks already sorted alphabetically)
-        accepted_hooks: list[dict] = []
+        accepted_hooks: list[dict[str, Any]] = []
         hook_index = 0
         for hp in rp.hooks:
             if hp.hook_id in existing_ids:

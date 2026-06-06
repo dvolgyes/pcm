@@ -1,5 +1,7 @@
 """Find and remove redundant hook files across source levels."""
 
+from typing import Any, cast
+
 from ruamel.yaml import YAML
 
 from pcm.models import HookFile
@@ -43,20 +45,20 @@ def find_redundant_hooks(hooks: list[HookFile]) -> list[HookFile]:
     return redundant
 
 
-def _extract_hooks_by_key(content: str) -> dict[tuple[str, str], dict]:
+def _extract_hooks_by_key(content: str) -> dict[tuple[str, str], dict[str, Any]]:
     """Parse YAML content and return {(repo_url, hook_id): hook_entry_dict}."""
     yaml = YAML()
     data = yaml.load(content)
     if data is None:
         return {}
 
-    entries: list[dict] = []
+    entries: list[dict[str, Any]] = []
     if isinstance(data, list):
-        entries = data
+        entries = cast("list[dict[str, Any]]", data)
     elif isinstance(data, dict) and "repos" in data:
-        entries = data["repos"]
+        entries = cast("list[dict[str, Any]]", data["repos"])
 
-    result: dict[tuple[str, str], dict] = {}
+    result: dict[tuple[str, str], dict[str, Any]] = {}
     for entry in entries:
         if not isinstance(entry, dict) or "repo" not in entry:
             continue

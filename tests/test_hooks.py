@@ -171,6 +171,19 @@ class TestCheckHookSchema:
         ]
         assert check_hook_schema(data, "test.yaml") == []
 
+    def test_valid_repos_key_format(self) -> None:
+        data = {
+            "ci": {"skip": ["foo"]},
+            "repos": [
+                {
+                    "repo": "https://github.com/foo/bar",
+                    "rev": "v1.0.0",
+                    "hooks": [{"id": "foo"}],
+                }
+            ],
+        }
+        assert check_hook_schema(data, "test.yaml") == []
+
     def test_local_repo_skips_hooks_check(self) -> None:
         data = [{"repo": "local", "hooks": [{"id": "my-hook"}]}]
         assert check_hook_schema(data, "test.yaml") == []

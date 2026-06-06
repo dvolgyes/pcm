@@ -55,7 +55,7 @@ class TestRenderCommand:
         assert "ruff" in content
 
     def test_render_with_central_config(self, tmp_path: Path) -> None:
-        repo = _make_repo(tmp_path / "repo", with_config_d=True)
+        _make_repo(tmp_path / "repo", with_config_d=True)
         central = tmp_path / "central"
         central.mkdir()
         _write_hook(central, "100_ruff.yaml", SAMPLE_HOOK)

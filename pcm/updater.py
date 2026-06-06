@@ -14,7 +14,7 @@ def _fetch_latest_tag_git(repo_url: str) -> str | None:
     """Fetch latest tag via git ls-remote (no rate limits, no auth)."""
     g = gitpython.cmd.Git()
     try:
-        output = g.ls_remote("--tags", "--sort=-v:refname", repo_url)
+        output = str(g.ls_remote("--tags", "--sort=-v:refname", repo_url))
     except gitpython.GitCommandError as e:
         logger.warning(f"Failed to fetch tags for {repo_url}: {e}")
         return None

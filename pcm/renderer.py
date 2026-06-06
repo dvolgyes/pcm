@@ -1,9 +1,12 @@
 """Render resolved hooks into .pre-commit-config.yaml."""
 
 import io
+from collections.abc import Mapping
 from pathlib import Path
+from typing import cast
 
 from ruamel.yaml import YAML
+from ruamel.yaml.comments import CommentedSeq
 
 from pcm.hooks import sanitize_yaml_text
 from pcm.models import ResolvedHook
@@ -21,6 +24,54 @@ def _dump_entry(yaml: YAML, entry: dict[str, object]) -> str:
     return buf.getvalue().rstrip("\n")
 
 
+def _repo_entries_from_loaded(loaded: object) -> list[dict[str, object]]:
+    """Extract repo entries from bare-list or top-level repos YAML."""
+    entries_obj: object
+    if isinstance(loaded, list):
+        entries_obj = loaded
+    elif isinstance(loaded, Mapping):
+        entries_obj = loaded.get("repos", [])
+    else:
+        return []
+
+    if not isinstance(entries_obj, list):
+        return []
+    return [
+        cast("dict[str, object]", entry)
+        for entry in entries_obj
+        if isinstance(entry, dict)
+    ]
+
+
+def _add_ci_skip_entries(
+    ci_section: dict[str, dict[str, None]], loaded: object
+) -> None:
+    """Accumulate ci.skip entries in first-seen render order."""
+    if not isinstance(loaded, Mapping):
+        return
+
+    ci_obj = loaded.get("ci")
+    if not isinstance(ci_obj, Mapping):
+        return
+
+    skip_obj = ci_obj.get("skip")
+    if not isinstance(skip_obj, list):
+        return
+
+    for skip_item in skip_obj:
+        ci_section["skip"].setdefault(str(skip_item), None)
+
+
+def _dump_ci_section(yaml: YAML, ci_section: dict[str, dict[str, None]]) -> str:
+    """Serialize ci config with skip entries in compact list form."""
+    skip = CommentedSeq(list(ci_section["skip"]))
+    skip.fa.set_flow_style()
+    doc: dict[str, object] = {"ci": {"skip": skip}}
+    buf = io.StringIO()
+    yaml.dump(doc, buf)
+    return buf.getvalue().rstrip("\n")
+
+
 def render_hooks(hooks: list[ResolvedHook]) -> str:
     """Render resolved hooks into a .pre-commit-config.yaml string."""
     yaml = YAML()
@@ -28,6 +79,7 @@ def render_hooks(hooks: list[ResolvedHook]) -> str:
 
     # Collect (comment, repo_entries) pairs
     segments: list[tuple[str, list[dict[str, object]]]] = []
+    ci_section: dict[str, dict[str, None]] = {"skip": {}}
 
     for h in hooks:
         also = f" (also in: {', '.join(h.also_in)})" if h.also_in else ""
@@ -37,12 +89,9 @@ def render_hooks(hooks: list[ResolvedHook]) -> str:
             continue
 
         comment = f"# Source: {h.filename} [{h.source.value}]{also}"
-        entries: list[dict[str, object]] = []
         loaded = yaml.load(sanitize_yaml_text(h.yaml_content))
-        if isinstance(loaded, list):
-            entries = loaded
-        elif isinstance(loaded, dict) and "repos" in loaded:
-            entries = loaded["repos"]
+        entries = _repo_entries_from_loaded(loaded)
+        _add_ci_skip_entries(ci_section, loaded)
 
         # local/meta repos must not have a rev field
         for entry in entries:
@@ -52,7 +101,7 @@ def render_hooks(hooks: list[ResolvedHook]) -> str:
         segments.append((comment, entries))
 
     # Serialize each entry separately, then join with comments
-    parts: list[str] = [_HEADER, "repos:"]
+    parts: list[str] = [_HEADER, _dump_ci_section(yaml, ci_section), "", "repos:"]
     has_prior = False
 
     for comment, entries in segments:

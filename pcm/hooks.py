@@ -34,10 +34,19 @@ def sanitize_yaml_text(text: str) -> str:
 
 def check_hook_schema(data: object, filename: str) -> list[str]:
     """Return schema violation messages for a parsed hook YAML file (empty = valid)."""
-    if not isinstance(data, list):
+    entries: object
+    if isinstance(data, list):
+        entries = data
+    elif isinstance(data, dict) and "repos" in data:
+        entries = data["repos"]
+    else:
         return [f"{filename}: top-level must be a list of repo entries"]
+
+    if not isinstance(entries, list):
+        return [f"{filename}: 'repos' must be a list of repo entries"]
+
     violations: list[str] = []
-    for i, entry in enumerate(data):
+    for i, entry in enumerate(entries):
         if not isinstance(entry, dict):
             violations.append(f"{filename}: entry {i} must be a mapping")
             continue
