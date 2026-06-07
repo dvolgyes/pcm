@@ -6,6 +6,7 @@ from pathlib import Path
 import git as gitpython
 from loguru import logger
 from ruamel.yaml import YAML
+from ruamel.yaml.error import YAMLError
 
 from pcm.hooks import sanitize_yaml_text
 
@@ -48,7 +49,7 @@ def update_rev_in_file(hook_file: Path | str, new_rev: str) -> bool:
     content = sanitize_yaml_text(hook_file.read_text())
     try:
         data = yaml.load(content)
-    except Exception as e:
+    except YAMLError as e:
         logger.warning(f"Skipping malformed file {hook_file}: {e}")
         return False
 

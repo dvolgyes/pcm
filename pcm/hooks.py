@@ -6,6 +6,7 @@ from typing import cast
 
 from loguru import logger
 from ruamel.yaml import YAML
+from ruamel.yaml.error import YAMLError
 
 from pcm.models import HookFile, SourceLevel
 
@@ -112,7 +113,7 @@ def collect_hooks(directory: Path | str, source: SourceLevel) -> list[HookFile]:
             content = sanitize_yaml_text(p.read_text())
             try:
                 parsed = YAML().load(content)
-            except Exception as e:
+            except YAMLError as e:
                 logger.warning(f"Skipping malformed YAML in {p}: {e}")
                 continue
             for msg in check_hook_schema(parsed, p.name):

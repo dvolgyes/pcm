@@ -150,9 +150,13 @@ def merge_hook_entry(
     """Combine hook_id + common properties + resolved diffs into a final hook entry."""
     result: dict[str, Any] = {"id": hook_id}
     result.update(common)
-    for property_name, value in resolutions.items():
-        if not _is_missing_property(value):
-            result[property_name] = value
+    result.update(
+        {
+            property_name: value
+            for property_name, value in resolutions.items()
+            if not _is_missing_property(value)
+        }
+    )
     return result
 
 

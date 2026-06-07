@@ -38,9 +38,11 @@ def find_redundant_hooks(hooks: list[HookFile]) -> list[HookFile]:
         authority = group[0]
         authority_normalized = _normalize_content(authority.content)
 
-        for h in group[1:]:
-            if _normalize_content(h.content) == authority_normalized:
-                redundant.append(h)
+        redundant.extend(
+            h
+            for h in group[1:]
+            if _normalize_content(h.content) == authority_normalized
+        )
 
     return redundant
 

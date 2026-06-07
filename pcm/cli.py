@@ -8,6 +8,7 @@ from typing import Any, cast
 import click
 from loguru import logger
 from ruamel.yaml import YAML
+from ruamel.yaml.error import YAMLError
 
 from pcm.checker import check_pre_commit_installed
 from pcm.discovery import find_git_repos
@@ -271,12 +272,12 @@ def update(
             tag_cache[repo_url] = fetch_latest_tag(repo_url)
         return tag_cache[repo_url]
 
-    def _process_hooks(hooks: list[HookFile], label: str) -> None:
+    def _process_hooks(hooks: list[HookFile]) -> None:
         for hook in hooks:
             yaml = YAML()
             try:
                 data = yaml.load(hook.content)
-            except Exception as e:
+            except YAMLError as e:
                 logger.warning(f"Skipping malformed file {hook.path}: {e}")
                 continue
             if not isinstance(data, list):
@@ -315,7 +316,7 @@ def update(
             for h in collect_hooks(config_path, SourceLevel.CENTRAL)
             if not h.is_disable
         ]
-        _process_hooks(central_hooks, "central")
+        _process_hooks(central_hooks)
 
     # Phase 2: Process project + local hooks per repo
     per_repo_levels = levels_to_update - {SourceLevel.CENTRAL}
@@ -336,7 +337,7 @@ def update(
             logger.info(f"  No hook files to update in {repo}")
             continue
 
-        _process_hooks(yaml_hooks, str(repo))
+        _process_hooks(yaml_hooks)
 
 
 @cli.command("check-install")
@@ -540,17 +541,13 @@ def propose(
         project_hooks = collect_hooks(
             repo / ".pre-commit-config.d", SourceLevel.PROJECT
         )
-        for h in project_hooks:
-            if not h.is_disable:
-                contents.append((h.content, h.path))
+        contents = [(h.content, h.path) for h in project_hooks if not h.is_disable]
 
         # Collect from local-level hook files
         local_hooks = collect_hooks(
             repo / ".pre-commit-local-config.d", SourceLevel.LOCAL
         )
-        for h in local_hooks:
-            if not h.is_disable:
-                contents.append((h.content, h.path))
+        contents.extend((h.content, h.path) for h in local_hooks if not h.is_disable)
 
         # Collect from existing .pre-commit-config.yaml
         config_file = repo / ".pre-commit-config.yaml"
