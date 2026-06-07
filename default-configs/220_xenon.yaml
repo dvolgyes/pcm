@@ -1,0 +1,8 @@
+- repo: https://github.com/yunojuno/pre-commit-xenon
+  rev: v0.1
+  hooks:
+  - id: xenon
+    args:
+    - "--max-absolute=B"
+    - "--max-modules=B"
+    - "--max-average=A"

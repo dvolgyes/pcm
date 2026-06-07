@@ -6,7 +6,7 @@ repos:
     hooks:
     - id: refurb
       name: Refurb
-      entry: uvx refurb . --ignore FURB184,FURB118,FURB113
+      entry: uvx refurb . --ignore FURB184,FURB118,FURB113,FURB108,FURB123
       language: system
       types: [python]
       pass_filenames: false
