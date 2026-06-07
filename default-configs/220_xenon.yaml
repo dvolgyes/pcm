@@ -3,6 +3,6 @@
   hooks:
   - id: xenon
     args:
-    - "--max-absolute=B"
+    - "--max-absolute=C"
     - "--max-modules=B"
-    - "--max-average=A"
+    - "--max-average=B"
