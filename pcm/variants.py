@@ -68,15 +68,13 @@ def pick_longest(values: list[tuple[str, int]]) -> str:
     return max(values, key=lambda x: len(x[0]))[0]
 
 
-def collect_variants(
-    repo_url: str, hook_id: str, all_entries: list[dict[str, Any]]
-) -> HookVariants:
-    """Analyze variants for a (repo_url, hook_id) across all entries."""
-    # Group identical entries by canonical form
+def _count_distinct_entries(
+    all_entries: list[dict[str, Any]],
+) -> tuple[list[dict[str, Any]], list[int]]:
+    """Return distinct entries and counts sorted by frequency."""
     canonical_counts: dict[str, int] = {}
     canonical_to_entry: dict[str, dict[str, Any]] = {}
     for entry in all_entries:
-        # Exclude "id" from comparison — it's always the same
         compare = {k: v for k, v in entry.items() if k != "id"}
         key = _canonical(compare)
         canonical_counts[key] = canonical_counts.get(key, 0) + 1
@@ -89,50 +87,80 @@ def collect_variants(
     )
     entries = [canonical_to_entry[k] for k in sorted_keys]
     entry_counts = [canonical_counts[k] for k in sorted_keys]
+    return entries, entry_counts
 
-    # Collect all property keys (excluding "id")
+
+def _property_keys(all_entries: list[dict[str, Any]]) -> set[str]:
+    """Return hook property keys excluding the hook id."""
     all_keys: set[str] = set()
     for entry in all_entries:
         all_keys.update(k for k in entry if k != "id")
+    return all_keys
 
-    # Separate common vs differing properties
+
+def _count_property_values(
+    prop_key: str, all_entries: list[dict[str, Any]]
+) -> tuple[dict[str, int], dict[str, object]]:
+    """Return repr counts and original values for one property."""
+    value_counts: dict[str, int] = {}
+    value_originals: dict[str, object] = {}
+    for entry in all_entries:
+        val = entry.get(prop_key, _MISSING_PROPERTY)
+        val_repr = repr(val)
+        value_counts[val_repr] = value_counts.get(val_repr, 0) + 1
+        if val_repr not in value_originals:
+            value_originals[val_repr] = val
+    return value_counts, value_originals
+
+
+def _is_common_property(
+    value_counts: dict[str, int], value_originals: dict[str, object]
+) -> bool:
+    """Return whether a property is present and identical across entries."""
+    return len(value_counts) == 1 and not any(
+        _is_missing_property(value_originals[r]) for r in value_counts
+    )
+
+
+def _property_variant(
+    prop_key: str, value_counts: dict[str, int], value_originals: dict[str, object]
+) -> PropertyVariant:
+    """Build a differing property variant from counted values."""
+    sorted_values = sorted(value_counts.items(), key=lambda x: x[1], reverse=True)
+    most_freq = value_originals[pick_most_frequent(sorted_values)]
+    longest_repr = pick_longest(sorted_values)
+    longest_val = value_originals[longest_repr]
+    return PropertyVariant(
+        property_name=prop_key,
+        values=sorted_values,
+        most_frequent=most_freq,
+        longest=longest_val,
+    )
+
+
+def _split_properties(
+    all_entries: list[dict[str, Any]],
+) -> tuple[dict[str, Any], list[PropertyVariant]]:
+    """Return common and differing properties across entries."""
+
     common_properties: dict[str, Any] = {}
     differing: list[PropertyVariant] = []
-
-    for prop_key in sorted(all_keys):
-        # Collect (repr'd_value, count) pairs
-        value_counts: dict[str, int] = {}
-        value_originals: dict[str, object] = {}
-        for entry in all_entries:
-            val = entry.get(prop_key, _MISSING_PROPERTY)
-            val_repr = repr(val)
-            value_counts[val_repr] = value_counts.get(val_repr, 0) + 1
-            if val_repr not in value_originals:
-                value_originals[val_repr] = val
-
-        if len(value_counts) == 1 and not any(
-            _is_missing_property(value_originals[r]) for r in value_counts
-        ):
-            # All entries have the same value
+    for prop_key in sorted(_property_keys(all_entries)):
+        value_counts, value_originals = _count_property_values(prop_key, all_entries)
+        if _is_common_property(value_counts, value_originals):
             only_repr = next(iter(value_counts))
             common_properties[prop_key] = value_originals[only_repr]
         else:
-            # Differing values
-            sorted_values = sorted(
-                value_counts.items(), key=lambda x: x[1], reverse=True
-            )
-            most_freq = value_originals[pick_most_frequent(sorted_values)]
-            longest_repr = pick_longest(sorted_values)
-            longest_val = value_originals[longest_repr]
+            differing.append(_property_variant(prop_key, value_counts, value_originals))
+    return common_properties, differing
 
-            differing.append(
-                PropertyVariant(
-                    property_name=prop_key,
-                    values=sorted_values,
-                    most_frequent=most_freq,
-                    longest=longest_val,
-                )
-            )
+
+def collect_variants(
+    repo_url: str, hook_id: str, all_entries: list[dict[str, Any]]
+) -> HookVariants:
+    """Analyze variants for a (repo_url, hook_id) across all entries."""
+    entries, entry_counts = _count_distinct_entries(all_entries)
+    common_properties, differing = _split_properties(all_entries)
 
     return HookVariants(
         repo_url=repo_url,

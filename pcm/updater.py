@@ -11,6 +11,26 @@ from ruamel.yaml.error import YAMLError
 from pcm.hooks import sanitize_yaml_text
 
 
+def _update_entry_rev(entry: object, new_rev: str) -> bool:
+    """Update one repo entry rev and return whether it changed."""
+    if not isinstance(entry, dict):
+        return False
+
+    if entry.get("repo") in {"local", "meta"} and "rev" in entry:
+        del entry["rev"]
+        return True
+
+    if "rev" not in entry:
+        return False
+
+    old_rev = str(entry["rev"])
+    if old_rev == new_rev:
+        return False
+
+    entry["rev"] = new_rev
+    return True
+
+
 def _fetch_latest_tag_git(repo_url: str) -> str | None:
     """Fetch latest tag via git ls-remote (no rate limits, no auth)."""
     g = gitpython.cmd.Git()
@@ -58,18 +78,7 @@ def update_rev_in_file(hook_file: Path | str, new_rev: str) -> bool:
 
     changed = False
     for entry in data:
-        if not isinstance(entry, dict):
-            continue
-        # local/meta repos must not have a rev field
-        if entry.get("repo") in {"local", "meta"} and "rev" in entry:
-            del entry["rev"]
-            changed = True
-            continue
-        if "rev" in entry:
-            old_rev = str(entry["rev"])
-            if old_rev != new_rev:
-                entry["rev"] = new_rev
-                changed = True
+        changed = _update_entry_rev(entry, new_rev) or changed
 
     if changed:
         buf = io.StringIO()

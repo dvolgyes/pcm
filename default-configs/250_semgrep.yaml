@@ -10,6 +10,10 @@ repos:
           # do not include setuptools by default.
           - "setuptools<82"
         args:
+          # Avoid shared-memory worker fan-out in constrained local environments.
+          - --jobs
+          - "1"
+
           # General Python rules.
           - --config
           - p/python

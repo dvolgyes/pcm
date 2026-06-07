@@ -1,11 +1,12 @@
 """Find and remove redundant hook files across source levels."""
 
-from typing import Any, cast
+from typing import Any
 
 from ruamel.yaml import YAML
 
 from pcm.models import HookFile
 from pcm.variants import HookVariants, collect_variants
+from pcm.yaml_entries import hook_entries_from_repo, repo_entries_from_loaded
 
 
 def _normalize_content(content: str) -> str:
@@ -51,24 +52,17 @@ def _extract_hooks_by_key(content: str) -> dict[tuple[str, str], dict[str, Any]]
     """Parse YAML content and return {(repo_url, hook_id): hook_entry_dict}."""
     yaml = YAML()
     data = yaml.load(content)
-    if data is None:
-        return {}
-
-    entries: list[dict[str, Any]] = []
-    if isinstance(data, list):
-        entries = cast("list[dict[str, Any]]", data)
-    elif isinstance(data, dict) and "repos" in data:
-        entries = cast("list[dict[str, Any]]", data["repos"])
 
     result: dict[tuple[str, str], dict[str, Any]] = {}
-    for entry in entries:
-        if not isinstance(entry, dict) or "repo" not in entry:
+    for entry in repo_entries_from_loaded(data):
+        if "repo" not in entry:
             continue
         repo_url = str(entry["repo"])
-        for hook in entry.get("hooks", []):
-            if isinstance(hook, dict) and "id" in hook:
-                hook_id = str(hook["id"])
-                result[(repo_url, hook_id)] = dict(hook)
+        for hook in hook_entries_from_repo(entry):
+            if "id" not in hook:
+                continue
+            hook_id = str(hook["id"])
+            result[(repo_url, hook_id)] = dict(hook)
     return result
 
 

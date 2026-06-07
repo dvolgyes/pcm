@@ -33,43 +33,58 @@ def sanitize_yaml_text(text: str) -> str:
     return text
 
 
-def check_hook_schema(data: object, filename: str) -> list[str]:
-    """Return schema violation messages for a parsed hook YAML file (empty = valid)."""
-    entries: object
-    if isinstance(data, list):
-        entries = data
-    elif isinstance(data, dict) and "repos" in data:
-        entries = data["repos"]
-    else:
-        return [f"{filename}: top-level must be a list of repo entries"]
+def _check_hook_ids(filename: str, repo: str, hooks: object) -> list[str]:
+    """Return hook id schema violations for one repo entry."""
+    if not isinstance(hooks, list):
+        return [f"{filename}: repo {repo!r} 'hooks' must be a list"]
 
+    return [
+        f"{filename}: repo {repo!r} hook {hook_index} missing required key 'id'"
+        for hook_index, hook in enumerate(hooks)
+        if not isinstance(hook, dict) or "id" not in hook
+    ]
+
+
+def _check_repo_entry(filename: str, index: int, entry: object) -> list[str]:
+    """Return schema violations for one repo entry."""
+    if not isinstance(entry, dict):
+        return [f"{filename}: entry {index} must be a mapping"]
+
+    entry_dict = cast("dict[str, object]", entry)
+    if "repo" not in entry_dict:
+        return [f"{filename}: entry {index} missing required key 'repo'"]
+
+    repo = str(entry_dict["repo"])
+    if repo in {"local", "meta"}:
+        return []
+    if "hooks" not in entry_dict:
+        return [f"{filename}: repo {repo!r} missing required key 'hooks'"]
+    return _check_hook_ids(filename, repo, entry_dict["hooks"])
+
+
+def _schema_entries(data: object, filename: str) -> tuple[list[object], list[str]]:
+    """Return repo entries and top-level schema violations."""
+    if isinstance(data, list):
+        return data, []
+
+    if not (isinstance(data, dict) and "repos" in data):
+        return [], [f"{filename}: top-level must be a list of repo entries"]
+
+    entries = data["repos"]
     if not isinstance(entries, list):
-        return [f"{filename}: 'repos' must be a list of repo entries"]
+        return [], [f"{filename}: 'repos' must be a list of repo entries"]
+    return entries, []
+
+
+def check_hook_schema(data: object, filename: str) -> list[str]:
+    """Return schema violation messages for a parsed hook YAML file."""
+    entries, top_level_violations = _schema_entries(data, filename)
+    if top_level_violations:
+        return top_level_violations
 
     violations: list[str] = []
-    for i, entry in enumerate(entries):
-        if not isinstance(entry, dict):
-            violations.append(f"{filename}: entry {i} must be a mapping")
-            continue
-        entry_dict = cast("dict[str, object]", entry)
-        if "repo" not in entry_dict:
-            violations.append(f"{filename}: entry {i} missing required key 'repo'")
-            continue
-        repo = str(entry_dict["repo"])
-        if repo in {"local", "meta"}:
-            continue
-        if "hooks" not in entry_dict:
-            violations.append(f"{filename}: repo {repo!r} missing required key 'hooks'")
-            continue
-        hooks = entry_dict["hooks"]
-        if not isinstance(hooks, list):
-            violations.append(f"{filename}: repo {repo!r} 'hooks' must be a list")
-            continue
-        for j, hook in enumerate(hooks):
-            if not isinstance(hook, dict) or "id" not in hook:
-                violations.append(
-                    f"{filename}: repo {repo!r} hook {j} missing required key 'id'"
-                )
+    for index, entry in enumerate(entries):
+        violations.extend(_check_repo_entry(filename, index, entry))
     return violations
 
 
