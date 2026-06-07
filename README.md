@@ -8,13 +8,14 @@ configurations live as individual YAML files in designated directories.
 PCM resolves them into a single `.pre-commit-config.yaml` with full
 provenance tracking.
 
-## Installation
+## Usage
 
 ```sh
-uv tool install pcm
-# or
-pipx install pcm
+uvx pcm --help
 ```
+
+Run PCM with `uvx` so each command uses the published package without a
+persistent tool installation.
 
 ## What PCM Does
 
@@ -25,8 +26,10 @@ renders the final config. This lets you:
 - Share a **central** set of hooks across all your repositories
 - Override or extend hooks at the **project** level
 - Make **local** tweaks that stay out of version control
-- Promote common project hooks to central with `pcm propose`
-- Keep hook revisions up to date with `pcm update`
+- Promote common project hooks to central with `uvx pcm propose`
+- Keep hook revisions up to date with `uvx pcm update`
+- Start from the repository's `default-configs/` directory for a reasonable
+  Python-oriented central hook set
 
 ## Hook File Format
 
@@ -97,7 +100,7 @@ These apply to all commands:
 Render `.pre-commit-config.yaml` for discovered repositories.
 
 ```
-pcm render [OPTIONS]
+uvx pcm render [OPTIONS]
 ```
 
 | Option | Description |
@@ -125,7 +128,7 @@ Each hook block is preceded by a comment like
 **Example:**
 
 ```sh
-pcm render --config ~/hooks --root ~/projects --all --dry-run
+uvx pcm render --config ~/hooks --root ~/projects --all --dry-run
 ```
 
 ### pcm update
@@ -133,7 +136,7 @@ pcm render --config ~/hooks --root ~/projects --all --dry-run
 Update `rev:` fields in hook files to the latest tags from GitHub.
 
 ```
-pcm update [OPTIONS]
+uvx pcm update [OPTIONS]
 ```
 
 | Option | Description |
@@ -154,7 +157,7 @@ processed once (not per-repo).
 **Example:**
 
 ```sh
-pcm update --config ~/hooks --global --dry-run
+uvx pcm update --config ~/hooks --global --dry-run
 ```
 
 ### pcm check-install
@@ -162,7 +165,7 @@ pcm update --config ~/hooks --global --dry-run
 Check which repositories have the pre-commit git hook installed.
 
 ```
-pcm check-install [OPTIONS]
+uvx pcm check-install [OPTIONS]
 ```
 
 | Option | Description |
@@ -173,7 +176,7 @@ pcm check-install [OPTIONS]
 **Example:**
 
 ```sh
-pcm check-install --root ~/projects -r
+uvx pcm check-install --root ~/projects -r
 ```
 
 ### pcm simplify
@@ -183,7 +186,7 @@ Also detects **variant** hooks — same name but different content — and
 offers interactive resolution.
 
 ```
-pcm simplify [OPTIONS]
+uvx pcm simplify [OPTIONS]
 ```
 
 | Option | Description |
@@ -211,7 +214,7 @@ After resolving properties, you choose what to do with the override file:
 **Example:**
 
 ```sh
-pcm simplify --config ~/hooks --root ~/projects -r
+uvx pcm simplify --config ~/hooks --root ~/projects -r
 ```
 
 ### pcm propose
@@ -220,7 +223,7 @@ Scan project and local hooks across repositories and propose promoting
 common hooks to the central config.
 
 ```
-pcm propose [OPTIONS]
+uvx pcm propose [OPTIONS]
 ```
 
 | Option | Description |
@@ -252,7 +255,7 @@ automatically.
 **Example:**
 
 ```sh
-pcm propose --config ~/hooks --root ~/projects -r --min-count 2
+uvx pcm propose --config ~/hooks --root ~/projects -r --min-count 2
 ```
 
 ## Walkthrough
@@ -262,6 +265,12 @@ Set up a central hooks directory and a project:
 ```sh
 mkdir -p ~/central-hooks
 mkdir -p ~/myproject/.pre-commit-config.d
+```
+
+From a source checkout, you can copy the default configs as a starting point:
+
+```sh
+cp default-configs/*.yaml ~/central-hooks/
 ```
 
 Add a ruff hook to central:
@@ -292,7 +301,7 @@ Render the config:
 
 ```sh
 cd ~/myproject
-pcm render --config ~/central-hooks
+uvx pcm render --config ~/central-hooks
 ```
 
 This produces `.pre-commit-config.yaml` with both ruff and mypy, each
@@ -301,11 +310,11 @@ annotated with its source.
 Update all hook revisions to latest:
 
 ```sh
-pcm update --config ~/central-hooks
+uvx pcm update --config ~/central-hooks
 ```
 
 Once you have several projects using the same mypy hook, promote it:
 
 ```sh
-pcm propose --config ~/central-hooks --root ~/projects -r --min-count 2
+uvx pcm propose --config ~/central-hooks --root ~/projects -r --min-count 2
 ```

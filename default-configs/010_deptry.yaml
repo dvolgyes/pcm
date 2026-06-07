@@ -1,0 +1,13 @@
+ci:
+  skip: [deptry]
+
+repos:
+  - repo: local
+    hooks:
+    - id: deptry
+      name: Deptry dependency checker
+      entry: uvx deptry .
+      language: system
+      types: [python]
+      pass_filenames: false
+      always_run: true
