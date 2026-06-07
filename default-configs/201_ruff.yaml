@@ -13,11 +13,14 @@
     exclude: ^tests/
     args:
     - --fix
-    - --extend-select=ANN,YTT,ASYNC,C4,T20,RET,SIM,PTH,FLY,NPY,PD,N,UP,FURB,RUF
+    - --extend-select=ANN,YTT,ASYNC,C4,T20,RET,SIM,PTH,FLY,NPY,PD,N,UP,FURB,RUF,TID251,PLW,BLE,S,ARG,PERF,PIE
     - --config
     - |
       [lint.flake8-tidy-imports.banned-api]
       "osgeo".msg = "Use `rasterio` (preferred) or `geopandas`/`shapely` (if necessary) instead."
       "os.path".msg = "Use the modern `pathlib` module instead of `os.path`."
+      "pyyaml".msg = "Use ruamel.yaml as a yaml parsing lib"
+      "ryaml".msg = "Use ruamel.yaml as a yaml parsing lib"
+      "pyaml".msg = "Use ruamel.yaml as a yaml parsing lib"
 
   - id: ruff-format

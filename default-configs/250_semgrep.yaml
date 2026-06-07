@@ -1,0 +1,24 @@
+repos:
+  # Small Semgrep baseline: Python correctness + security-oriented rules.
+  - repo: https://github.com/semgrep/pre-commit
+    rev: v1.124.0
+    hooks:
+      - id: semgrep
+        language_version: python3.12
+        additional_dependencies:
+          # Semgrep/OpenTelemetry may import pkg_resources; Python 3.12 venvs
+          # do not include setuptools by default.
+          - "setuptools<82"
+        args:
+          # General Python rules.
+          - --config
+          - p/python
+
+          # Security-audit rules. Some overlap with Ruff S/Bandit-style checks,
+          # but useful as a second opinion if kept small.
+          - --config
+          - p/security-audit
+
+          # Keep local pre-commit focused on actionable findings.
+          - --severity
+          - ERROR
