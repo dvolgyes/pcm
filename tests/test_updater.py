@@ -71,6 +71,21 @@ class TestUpdateRevInFile:
         assert "v2.0.0" in content
         assert "v1.0.0" not in content
 
+    def test_updates_rev_in_repos_mapping(self, tmp_path: Path) -> None:
+        hook_file = tmp_path / "100_ruff.yaml"
+        hook_file.write_text(
+            "repos:\n"
+            "  - repo: https://github.com/astral-sh/ruff-pre-commit\n"
+            "    rev: v1.0.0\n"
+            "    hooks:\n"
+            "      - id: ruff\n"
+        )
+        updated = update_rev_in_file(hook_file, "v2.0.0")
+        assert updated
+        content = hook_file.read_text()
+        assert "v2.0.0" in content
+        assert "v1.0.0" not in content
+
     def test_no_change_when_same(self, tmp_path: Path) -> None:
         hook_file = tmp_path / "100_ruff.yaml"
         hook_file.write_text(

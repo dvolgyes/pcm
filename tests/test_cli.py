@@ -178,6 +178,31 @@ class TestUpdateCommand:
         ruff_calls = [c for c in mock_fetch.call_args_list if "ruff" in str(c)]
         assert len(ruff_calls) == 1
 
+    def test_update_central_repos_mapping(self, tmp_path: Path) -> None:
+        central = tmp_path / "central"
+        central.mkdir()
+        _write_hook(central, "500_actionlint.yaml", f"repos:\n{SAMPLE_HOOK}")
+        _make_repo(tmp_path / "repo", with_config_d=True)
+
+        runner = CliRunner()
+        with patch("pcm.cli.fetch_latest_tag", return_value="v2.0.0") as mock_fetch:
+            result = runner.invoke(
+                cli,
+                [
+                    "update",
+                    "--config",
+                    str(central),
+                    "--root",
+                    str(tmp_path),
+                    "--all",
+                ],
+            )
+        assert result.exit_code == 0
+        mock_fetch.assert_called_once_with(
+            "https://github.com/astral-sh/ruff-pre-commit"
+        )
+        assert "v2.0.0" in (central / "500_actionlint.yaml").read_text()
+
     def test_update_no_repos(self, tmp_path: Path) -> None:
         runner = CliRunner()
         result = runner.invoke(cli, ["update", "--root", str(tmp_path)])

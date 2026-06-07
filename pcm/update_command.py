@@ -143,8 +143,6 @@ def _load_update_entries(hook: HookFile) -> list[dict[str, Any]]:
     except YAMLError as e:
         logger.warning(f"Skipping malformed file {hook.path}: {e}")
         return []
-    if not isinstance(data, list):
-        return []
     return repo_entries_from_loaded(data)
 
 

@@ -9,6 +9,7 @@ from ruamel.yaml import YAML
 from ruamel.yaml.error import YAMLError
 
 from pcm.hooks import sanitize_yaml_text
+from pcm.yaml_entries import repo_entries_from_loaded
 
 
 def _update_entry_rev(entry: object, new_rev: str) -> bool:
@@ -73,11 +74,8 @@ def update_rev_in_file(hook_file: Path | str, new_rev: str) -> bool:
         logger.warning(f"Skipping malformed file {hook_file}: {e}")
         return False
 
-    if not isinstance(data, list):
-        return False
-
     changed = False
-    for entry in data:
+    for entry in repo_entries_from_loaded(data):
         changed = _update_entry_rev(entry, new_rev) or changed
 
     if changed:
