@@ -68,7 +68,7 @@ class TestFindRedundantHooks:
             _hook("050_ruff", SourceLevel.LOCAL, "- repo: x\n  rev: v2\n"),
         ]
         redundant = find_redundant_hooks(hooks)
-        assert redundant == []
+        assert not redundant
 
     def test_no_duplicates(self) -> None:
         hooks = [
@@ -76,7 +76,7 @@ class TestFindRedundantHooks:
             _hook("060_mypy", SourceLevel.LOCAL),
         ]
         redundant = find_redundant_hooks(hooks)
-        assert redundant == []
+        assert not redundant
 
     def test_disable_files_not_considered(self) -> None:
         hooks = [
@@ -84,10 +84,10 @@ class TestFindRedundantHooks:
             _hook("050_ruff", SourceLevel.LOCAL, is_disable=True),
         ]
         redundant = find_redundant_hooks(hooks)
-        assert redundant == []
+        assert not redundant
 
     def test_empty_input(self) -> None:
-        assert find_redundant_hooks([]) == []
+        assert not find_redundant_hooks([])
 
     def test_three_levels_all_same(self) -> None:
         content = "- repo: x\n  rev: v1\n"
@@ -149,7 +149,7 @@ class TestFindVariantHooks:
             _hook("100_ruff", SourceLevel.PROJECT, content),
         ]
         results = find_variant_hooks(hooks)
-        assert results == []
+        assert not results
 
     def test_ignores_different_hook_names(self) -> None:
         hooks = [
@@ -165,7 +165,7 @@ class TestFindVariantHooks:
             ),
         ]
         results = find_variant_hooks(hooks)
-        assert results == []
+        assert not results
 
     def test_ignores_disable_files(self) -> None:
         hooks = [
@@ -177,7 +177,7 @@ class TestFindVariantHooks:
             _hook("100_ruff", SourceLevel.PROJECT, is_disable=True),
         ]
         results = find_variant_hooks(hooks)
-        assert results == []
+        assert not results
 
     def test_single_hook_no_variants(self) -> None:
         hooks = [
@@ -188,4 +188,4 @@ class TestFindVariantHooks:
             ),
         ]
         results = find_variant_hooks(hooks)
-        assert results == []
+        assert not results

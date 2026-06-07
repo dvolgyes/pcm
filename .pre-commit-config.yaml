@@ -2,7 +2,7 @@
 # Changes will be overwritten on next `pcm render`.
 
 ci:
-  skip: [deptry]
+  skip: [deptry, refurb]
 
 repos:
 # Source: 010_deptry.yaml [central]
@@ -82,6 +82,17 @@ repos:
       "pyaml".msg = "Use ruamel.yaml as a yaml parsing lib"
 
   - id: ruff-format
+
+# Source: 202_refurb.yaml [central]
+- repo: local
+  hooks:
+  - id: refurb
+    name: Refurb
+    entry: uvx refurb . --ignore FURB184,FURB118,FURB113
+    language: system
+    types: [python]
+    pass_filenames: false
+    always_run: true
 
 # Source: 300_mdformat.yaml [central]
 - repo: https://github.com/executablebooks/mdformat

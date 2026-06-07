@@ -88,7 +88,7 @@ class TestResolveHooks:
         assert "central" in resolved[0].also_in
 
     def test_empty_input(self) -> None:
-        assert resolve_hooks([]) == []
+        assert not resolve_hooks([])
 
     def test_multiple_independent_hooks(self) -> None:
         hooks = [

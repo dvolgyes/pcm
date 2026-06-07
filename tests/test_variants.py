@@ -18,7 +18,7 @@ class TestCollectVariants:
     def test_identical_entries_no_diffs(self) -> None:
         entries = [{"id": "ruff", "args": ["--fix"]}, {"id": "ruff", "args": ["--fix"]}]
         v = collect_variants("https://github.com/org/ruff", "ruff", entries)
-        assert v.differing_properties == []
+        assert not v.differing_properties
         assert v.common_properties == {"args": ["--fix"]}
 
     def test_different_args_produces_variant(self) -> None:
@@ -146,25 +146,25 @@ class TestIsPerfectMatch:
     def test_identical_true(self) -> None:
         a = {"id": "ruff", "args": ["--fix"]}
         b = {"id": "ruff", "args": ["--fix"]}
-        assert is_perfect_match(a, b) is True
+        assert is_perfect_match(a, b)
 
     def test_different_args_false(self) -> None:
         a = {"id": "ruff", "args": ["--fix"]}
         b = {"id": "ruff", "args": ["--check"]}
-        assert is_perfect_match(a, b) is False
+        assert not is_perfect_match(a, b)
 
     def test_key_order_irrelevant(self) -> None:
         a = {"args": ["--fix"], "id": "ruff"}
         b = {"id": "ruff", "args": ["--fix"]}
-        assert is_perfect_match(a, b) is True
+        assert is_perfect_match(a, b)
 
     def test_extra_key_false(self) -> None:
         a = {"id": "ruff", "args": ["--fix"]}
         b = {"id": "ruff", "args": ["--fix"], "exclude": "tests/"}
-        assert is_perfect_match(a, b) is False
+        assert not is_perfect_match(a, b)
 
     def test_empty_dicts_match(self) -> None:
-        assert is_perfect_match({}, {}) is True
+        assert is_perfect_match({}, {})
 
 
 class TestFormatVariantSummary:

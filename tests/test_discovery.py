@@ -17,7 +17,7 @@ class TestFindGitRepos:
     def test_ignores_non_repos(self, tmp_path: Path) -> None:
         (tmp_path / "not_a_repo").mkdir()
         repos = find_git_repos(tmp_path)
-        assert repos == []
+        assert not repos
 
     def test_root_is_repo(self, tmp_path: Path) -> None:
         (tmp_path / ".git").mkdir()
@@ -26,7 +26,7 @@ class TestFindGitRepos:
         assert repos[0] == tmp_path
 
     def test_empty_dir(self, tmp_path: Path) -> None:
-        assert find_git_repos(tmp_path) == []
+        assert not find_git_repos(tmp_path)
 
     def test_existing_only_filter(self, tmp_path: Path) -> None:
         self._make_repo(tmp_path / "with_config")

@@ -1,0 +1,13 @@
+ci:
+  skip: [refurb]
+
+repos:
+  - repo: local
+    hooks:
+    - id: refurb
+      name: Refurb
+      entry: uvx refurb . --ignore FURB184,FURB118,FURB113
+      language: system
+      types: [python]
+      pass_filenames: false
+      always_run: true

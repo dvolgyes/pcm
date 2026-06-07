@@ -103,7 +103,7 @@ class TestFindHookProposals:
             ]
 
         proposals = find_hook_proposals(repo_contents, config_dir, min_count=3)
-        assert proposals == []
+        assert not proposals
 
     def test_picks_highest_version(self, tmp_path: Path) -> None:
         config_dir = tmp_path / "central"
@@ -228,7 +228,7 @@ class TestFindHookProposals:
 
 class TestLoadExistingHookIds:
     def test_returns_empty_for_missing_file(self, tmp_path: Path) -> None:
-        assert load_existing_hook_ids(tmp_path / "missing.yaml") == set()
+        assert not load_existing_hook_ids(tmp_path / "missing.yaml")
 
     def test_reads_hook_ids(self, tmp_path: Path) -> None:
         f = tmp_path / "proposal.yaml"
@@ -337,7 +337,7 @@ class TestDeleteHookFromFile:
             "    - id: ruff-format\n"
         )
         result = delete_hook_from_file(f, "https://github.com/org/ruff", "ruff")
-        assert result is True
+        assert result
         yaml = YAML()
         data = yaml.load(f.read_text())
         hook_ids = [h["id"] for h in data[0]["hooks"]]
@@ -353,11 +353,11 @@ class TestDeleteHookFromFile:
             "    - id: ruff\n"
         )
         result = delete_hook_from_file(f, "https://github.com/org/ruff", "ruff")
-        assert result is True
+        assert result
         assert not f.exists()  # file deleted when empty
 
     def test_returns_false_for_missing_file(self, tmp_path: Path) -> None:
-        assert delete_hook_from_file(tmp_path / "nope.yaml", "url", "id") is False
+        assert not delete_hook_from_file(tmp_path / "nope.yaml", "url", "id")
 
     def test_returns_false_when_hook_not_found(self, tmp_path: Path) -> None:
         f = tmp_path / "hook.yaml"
@@ -368,7 +368,7 @@ class TestDeleteHookFromFile:
             "    - id: ruff\n"
         )
         result = delete_hook_from_file(f, "https://github.com/org/ruff", "nonexistent")
-        assert result is False
+        assert not result
 
     def test_preserves_other_repo_entries(self, tmp_path: Path) -> None:
         f = tmp_path / "hook.yaml"
@@ -383,7 +383,7 @@ class TestDeleteHookFromFile:
             "    - id: mypy\n"
         )
         result = delete_hook_from_file(f, "https://github.com/org/ruff", "ruff")
-        assert result is True
+        assert result
         yaml = YAML()
         data = yaml.load(f.read_text())
         assert len(data) == 1
@@ -400,7 +400,7 @@ class TestDeleteHookFromFile:
             "    - id: ruff-format\n"
         )
         result = delete_hook_from_file(f, "https://github.com/org/ruff", "ruff")
-        assert result is True
+        assert result
         yaml = YAML()
         data = yaml.load(f.read_text())
         assert "repos" in data
@@ -476,7 +476,7 @@ class TestDeleteHookIfMatches:
         result = delete_hook_if_matches(
             f, "https://github.com/org/ruff", "ruff", reference
         )
-        assert result is True
+        assert result
         assert not f.exists()
 
     def test_does_not_delete_on_mismatch(self, tmp_path: Path) -> None:
@@ -493,14 +493,14 @@ class TestDeleteHookIfMatches:
         result = delete_hook_if_matches(
             f, "https://github.com/org/ruff", "ruff", reference
         )
-        assert result is False
+        assert not result
         assert f.exists()
 
     def test_returns_false_for_missing_file(self, tmp_path: Path) -> None:
         result = delete_hook_if_matches(
             tmp_path / "nope.yaml", "url", "id", {"id": "x"}
         )
-        assert result is False
+        assert not result
 
     def test_returns_false_when_hook_not_found(self, tmp_path: Path) -> None:
         f = tmp_path / "hook.yaml"
@@ -513,4 +513,4 @@ class TestDeleteHookIfMatches:
         result = delete_hook_if_matches(
             f, "https://github.com/org/ruff", "nonexistent", {"id": "nonexistent"}
         )
-        assert result is False
+        assert not result

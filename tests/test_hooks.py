@@ -60,11 +60,11 @@ class TestCollectHooks:
         d = tmp_path / "empty"
         d.mkdir()
         hooks = collect_hooks(d, SourceLevel.PROJECT)
-        assert hooks == []
+        assert not hooks
 
     def test_nonexistent_dir(self, tmp_path: Path) -> None:
         hooks = collect_hooks(tmp_path / "nope", SourceLevel.PROJECT)
-        assert hooks == []
+        assert not hooks
 
     def test_reads_content(self, tmp_path: Path) -> None:
         d = tmp_path / "hooks"
@@ -169,7 +169,7 @@ class TestCheckHookSchema:
                 "hooks": [{"id": "foo"}],
             }
         ]
-        assert check_hook_schema(data, "test.yaml") == []
+        assert not check_hook_schema(data, "test.yaml")
 
     def test_valid_repos_key_format(self) -> None:
         data = {
@@ -182,15 +182,15 @@ class TestCheckHookSchema:
                 }
             ],
         }
-        assert check_hook_schema(data, "test.yaml") == []
+        assert not check_hook_schema(data, "test.yaml")
 
     def test_local_repo_skips_hooks_check(self) -> None:
         data = [{"repo": "local", "hooks": [{"id": "my-hook"}]}]
-        assert check_hook_schema(data, "test.yaml") == []
+        assert not check_hook_schema(data, "test.yaml")
 
     def test_meta_repo_skips_hooks_check(self) -> None:
         data = [{"repo": "meta", "hooks": [{"id": "check-hooks-apply"}]}]
-        assert check_hook_schema(data, "test.yaml") == []
+        assert not check_hook_schema(data, "test.yaml")
 
     def test_not_a_list(self) -> None:
         violations = check_hook_schema({"repo": "foo"}, "bad.yaml")
@@ -237,4 +237,4 @@ class TestCheckHookSchema:
         d.mkdir()
         (d / "050_bad.yaml").write_text(": invalid: [\n")
         hooks = collect_hooks(d, SourceLevel.CENTRAL)
-        assert len(hooks) == 0
+        assert not hooks
