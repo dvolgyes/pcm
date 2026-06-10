@@ -2,7 +2,7 @@
 # Changes will be overwritten on next `pcm render`.
 
 ci:
-  skip: [deptry, refurb]
+  skip: [deptry]
 
 repos:
 # Source: 010_deptry.yaml [central]
@@ -16,12 +16,15 @@ repos:
     pass_filenames: false
     always_run: true
 
-# Source: 050_uv_secure.yaml [central]
-- repo: https://github.com/owenlamont/uv-secure
-  rev: v0.17.2
+# Source: 050_uv_audit.yaml [central]
+- repo: local
   hooks:
-  - id: uv-secure
-    always_run: true
+  - id: uv-audit
+    name: uv audit
+    entry: uv audit
+    language: system
+    files: ^uv\.lock$
+    pass_filenames: false
 
 # Source: 100_standard_pre-commit_hooks.yaml [central]
 - repo: https://github.com/pre-commit/pre-commit-hooks
@@ -82,17 +85,6 @@ repos:
       "pyaml".msg = "Use ruamel.yaml as a yaml parsing lib"
 
   - id: ruff-format
-
-# Source: 202_refurb.yaml [central]
-- repo: local
-  hooks:
-  - id: refurb
-    name: Refurb
-    entry: uvx refurb . --ignore FURB184,FURB118,FURB113,FURB108,FURB123
-    language: system
-    types: [python]
-    pass_filenames: false
-    always_run: true
 
 # Source: 220_xenon.yaml [central]
 - repo: https://github.com/yunojuno/pre-commit-xenon

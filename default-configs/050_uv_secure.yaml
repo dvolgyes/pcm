@@ -1,5 +1,0 @@
-- repo: https://github.com/owenlamont/uv-secure
-  rev: v0.17.2
-  hooks:
-  - id: uv-secure
-    always_run: true
