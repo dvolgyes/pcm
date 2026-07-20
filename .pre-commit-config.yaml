@@ -100,7 +100,6 @@ repos:
         args:
           - --in-place
           - --remove-all-unused-imports
-          - --imports=__future__
 
   # Source: 220_xenon.yaml [central]
   - repo: https://github.com/yunojuno/pre-commit-xenon

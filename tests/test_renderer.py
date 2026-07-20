@@ -150,14 +150,29 @@ class TestCommentPlacement:
         hooks = [_resolved()]
         output = render_hooks(hooks)
         lines = output.splitlines()
-        # Find the "# Source:" comment and check the next non-empty line is "- repo:"
+        # Find the indented source comment and check the next non-empty line is "  - repo:"
         for i, line in enumerate(lines):
-            if line.startswith("# Source: 050_ruff"):
+            if line.startswith("  # Source: 050_ruff"):
                 next_lines = [item for item in lines[i + 1 :] if item.strip()]
-                assert next_lines[0].startswith("- repo:")
+                assert next_lines[0].startswith("  - repo:")
                 break
         else:
             raise AssertionError("Source comment not found")
+
+    def test_repo_body_is_indented_under_repos(self) -> None:
+        output = render_hooks([_resolved()])
+        lines = output.splitlines()
+        repos_idx = next(i for i, item in enumerate(lines) if item == "repos:")
+        body = [item for item in lines[repos_idx + 1 :] if item.strip()]
+
+        assert body
+        assert all(item.startswith("  ") for item in body)
+        assert (
+            "  - repo: https://github.com/ruff/ruff\n"
+            "    rev: v1.0\n"
+            "    hooks:\n"
+            "      - id: ruff\n"
+        ) in output
 
     def test_comment_after_repos_key(self) -> None:
         hooks = [_resolved()]

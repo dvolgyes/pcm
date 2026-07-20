@@ -5,4 +5,3 @@
       args:
         - --in-place
         - --remove-all-unused-imports
-        - --imports=__future__
