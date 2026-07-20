@@ -6,8 +6,10 @@ from ruamel.yaml import YAML
 
 from pcm.hooks import sanitize_yaml_text
 from pcm.models import ResolvedHook
-from pcm.render_ci import _add_ci_skip_entries, _dump_ci_section
-from pcm.render_segments import _append_segment_parts, _hook_segment
+from pcm.render_ci import add_ci_skip_entries
+from pcm.render_ci_section import dump_ci_section
+from pcm.render_segment_parts import append_segment_parts
+from pcm.render_segments import hook_segment
 from pcm.render_writer import write_config  # noqa: F401
 
 _HEADER = """\
@@ -31,15 +33,15 @@ def render_hooks(hooks: list[ResolvedHook]) -> str:
     for h in hooks:
         loaded = None if h.disabled else yaml.load(sanitize_yaml_text(h.yaml_content))
         if not h.disabled:
-            _add_ci_skip_entries(ci_section, loaded)
-        segments.append(_hook_segment(h, loaded))
+            add_ci_skip_entries(ci_section, loaded)
+        segments.append(hook_segment(h, loaded))
 
     # Serialize each entry separately, then join with comments
-    parts: list[str] = [_HEADER, _dump_ci_section(yaml, ci_section), "", "repos:"]
+    parts: list[str] = [_HEADER, dump_ci_section(yaml, ci_section), "", "repos:"]
     has_prior = False
 
     for comment, entries in segments:
-        has_prior = _append_segment_parts(
+        has_prior = append_segment_parts(
             parts, comment, entries, yaml, has_prior=has_prior
         )
 
