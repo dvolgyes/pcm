@@ -1,7 +1,10 @@
 - repo: https://github.com/executablebooks/mdformat
   rev: 1.0.0
   hooks:
-  - id: mdformat
-    additional_dependencies:
-    - mdformat-ruff
-    - ruff
+    - id: mdformat
+      args: ["--number", "--wrap", "120", "--compact-tables"]
+      additional_dependencies:
+        - mdformat-ruff
+        - ruff
+        - mdformat-frontmatter
+        - "mdformat-obsidian[recommended]"

@@ -1,0 +1,6 @@
+- repo: https://github.com/dvolgyes/py-review-rules.git
+  rev: '0.2.1'
+  hooks:
+    - id: py-review-rules
+      exclude: ^tests/
+      args: ['--max-function-nesting-depth', '1']
