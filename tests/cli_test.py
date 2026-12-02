@@ -763,6 +763,26 @@ class TestSimplifyVariants:
         assert (central / "100_ruff.yaml").is_file()
         assert (repo / ".pre-commit-config.d" / "100_ruff.yaml").is_file()
 
+    def test_keep_writes_resolved_values_to_override(self, tmp_path: Path) -> None:
+        """The keep action stores the resolved values in the override file."""
+        repo = _make_repo(tmp_path / "repo", with_config_d=True)
+        central = tmp_path / "central"
+        override = repo / ".pre-commit-config.d" / "100_ruff.yaml"
+        _write_hook(central, "100_ruff.yaml", SAMPLE_HOOK_WITH_CHECK)
+        _write_hook(override.parent, override.name, SAMPLE_HOOK_WITH_ARGS)
+
+        result = CliRunner().invoke(
+            cli,
+            ["simplify", "--config", str(central), "--root", str(tmp_path)],
+            input="l\nk\n",
+        )
+
+        assert result.exit_code == 0, result.output
+        text = override.read_text()
+        assert "--check" in text
+        assert "--fix" not in text
+        assert (central / "100_ruff.yaml").read_text() == SAMPLE_HOOK_WITH_CHECK
+
 
 class TestLogging:
     def test_loglevel_option(self, tmp_path: Path) -> None:

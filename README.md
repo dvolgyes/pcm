@@ -199,7 +199,7 @@ uvx pre-commit-manager simplify [OPTIONS]
 
 After resolving properties, you choose what to do with the override file:
 
-- `[k]eep` — keep the override as-is with resolved values
+- `[k]eep` — write the resolved values into the override file and keep it
 - `[m]erge` — merge resolved values into the authority file and delete the override
 - `[d]` — delete the override file
 

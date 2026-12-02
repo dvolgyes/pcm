@@ -23,21 +23,23 @@ def _apply(
 ) -> None:
     """Apply the selected action to an (authority, override) pair.
 
-    ``k`` keeps the override unchanged.
+    ``k`` writes the resolved hook into the override, ``m`` writes it into the
+    authority and removes the override, and ``d`` removes the override.
     """
     authority, override = pair
     if action == "d":
         override.path.unlink()
         logger.info(f"  Deleted: {override.path}")
-    elif action == "m":
-        merged = merge_hook_entry(
-            variants.hook_id, variants.common_properties, resolutions
-        )
-        rewrite_hook_in_file(
-            authority.path, variants.repo_url, variants.hook_id, merged
-        )
+        return
+
+    merged = merge_hook_entry(variants.hook_id, variants.common_properties, resolutions)
+    target = authority if action == "m" else override
+    rewrite_hook_in_file(target.path, variants.repo_url, variants.hook_id, merged)
+    if action == "m":
         override.path.unlink()
         logger.info(f"  Merged into {authority.path}, removed {override.path}")
+    else:
+        logger.info(f"  Updated: {override.path}")
 
 
 def resolve_variant(
