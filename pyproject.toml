@@ -4,6 +4,8 @@ version = "0.2.0"
 description = "Assemble .pre-commit-config.yaml from layered central, project, and local hook directories"
 readme = "README.md"
 requires-python = ">=3.12"
+license = "BSD-3-Clause"
+license-files = ["LICENSE"]
 authors = [{ name = "David Völgyes", email = "david.volgyes@ieee.org" }]
 keywords = ["configuration", "git-hooks", "linting", "monorepo", "pre-commit"]
 classifiers = [

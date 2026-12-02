@@ -312,3 +312,7 @@ Once you have several projects using the same mypy hook, promote it:
 ```sh
 uvx pre-commit-manager propose --config ~/central-hooks --root ~/projects -r --min-count 2
 ```
+
+## License
+
+pre-commit-manager is released under the BSD 3-Clause License. See [LICENSE](LICENSE) for the full text.
