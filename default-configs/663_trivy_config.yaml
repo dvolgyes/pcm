@@ -1,0 +1,14 @@
+---
+ci:
+  skip: [trivy-config]
+
+repos:
+  - repo: local
+    hooks:
+      - id: trivy-config
+        name: Trivy configuration scan
+        entry: trivy config --exit-code 1 .
+        language: system
+        files: >-
+          (^|/)(Dockerfile[^/]*|.*\.tf|Chart\.yaml|values[^/]*\.ya?ml| (k8s|kubernetes|manifests)/.*\.ya?ml)$
+        pass_filenames: false

@@ -1,0 +1,9 @@
+---
+- repo: https://github.com/python-jsonschema/check-jsonschema
+  rev: 0.38.0
+  hooks:
+    - id: check-compose-spec
+    - id: check-dependabot
+    - id: check-github-actions
+    - id: check-github-workflows
+    - id: check-renovate

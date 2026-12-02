@@ -1,0 +1,8 @@
+---
+- repo: https://github.com/astral-sh/ruff-pre-commit
+  rev: v0.16.3
+  hooks:
+    - id: ruff-format
+      name: ruff-format (Jupyter code cells)
+      files: \.ipynb$
+      types_or: [jupyter]

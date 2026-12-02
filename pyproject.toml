@@ -1,33 +1,53 @@
 [project]
-name = "pcm"
-version = "0.1.0"
-description = "Pre-Commit Manager: assemble .pre-commit-config.yaml from layered hook directories"
+name = "pre-commit-manager"
+version = "0.2.0"
+description = "Assemble .pre-commit-config.yaml from layered central, project, and local hook directories"
 readme = "README.md"
-authors = [
-    { name = "David Völgyes", email = "david.volgyes@ieee.org" }
-]
 requires-python = ">=3.12"
+authors = [{ name = "David Völgyes", email = "david.volgyes@ieee.org" }]
+keywords = ["configuration", "git-hooks", "linting", "monorepo", "pre-commit"]
+classifiers = [
+  "Environment :: Console",
+  "Intended Audience :: Developers",
+  "Operating System :: OS Independent",
+  "Programming Language :: Python :: 3",
+  "Programming Language :: Python :: 3 :: Only",
+  "Programming Language :: Python :: 3.12",
+  "Programming Language :: Python :: 3.13",
+  "Topic :: Software Development :: Quality Assurance",
+  "Topic :: Software Development :: Version Control :: Git",
+  "Typing :: Typed",
+]
 dependencies = [
-    "click>=8.3.1",
-    "gitpython>=3.1.50",
-    "loguru>=0.7.3",
-    "ruamel-yaml>=0.19.1",
+  "click>=8.4.2",
+  "gitpython>=3.2.1",
+  "httpx2>=2.12.0",
+  "loguru>=0.7.3",
+  "packaging>=26.2",
+  "ruamel-yaml>=0.19.1",
 ]
 
-[build-system]
-requires = ["uv_build>=0.9.28,<0.10.0"]
-build-backend = "uv_build"
-[tool.uv.build-backend]
-module-name = "pcm"
-module-root = ""
+[project.urls]
+Issues = "https://github.com/dvolgyes/pcm/issues"
+Repository = "https://github.com/dvolgyes/pcm"
 
 [project.scripts]
-pcm = "pcm.cli:cli"
+pcm = "pre_commit_manager.cli:cli"
+pre-commit-manager = "pre_commit_manager.cli:cli"
 
 [dependency-groups]
 dev = [
-    "coverage>=7.13.3",
-    "pytest>=9.0.3",
-    "pytest-cov>=7.0.0",
-    "pytest-xdist>=3.8.0",
+  "coverage>=7.13.3",
+  "pytest>=9.0.3",
+  "pytest-cov>=7.0.0",
+  "pytest-xdist>=3.8.0",
 ]
+
+[build-system]
+requires = ["uv_build>=0.13.12,<0.14.0"]
+build-backend = "uv_build"
+
+[tool.uv.build-backend]
+module-name = "pre_commit_manager"
+module-root = ""
+source-exclude = ["**/.coverage*"]

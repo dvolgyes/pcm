@@ -1,0 +1,10 @@
+---
+- repo: local
+  hooks:
+    - id: spectral
+      name: Spectral OpenAPI lint
+      entry: spectral lint --ruleset spectral:oas
+      language: node
+      files: (^|/)(openapi|swagger)(\.[^/]*)?\.(json|ya?ml)$
+      additional_dependencies:
+        - "@stoplight/spectral-cli@6.16.2"

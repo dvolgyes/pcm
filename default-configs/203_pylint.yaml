@@ -1,0 +1,15 @@
+---
+ci:
+  skip: [pylint]
+
+repos:
+  - repo: local
+    hooks:
+      - id: pylint
+        name: Pylint
+        entry: uv run --with pylint pylint
+        language: system
+        types: [python]
+        args: [--disable=too-many-arguments]
+        exclude: ^tests/
+        require_serial: true

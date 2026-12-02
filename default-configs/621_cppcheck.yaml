@@ -1,0 +1,18 @@
+---
+ci:
+  skip: [cppcheck]
+
+repos:
+  - repo: local
+    hooks:
+      - id: cppcheck
+        name: Cppcheck
+        entry: cppcheck
+        language: system
+        files: \.(c|cc|cpp|cxx|h|hh|hpp|hxx)$
+        types_or: [c, c++]
+        args:
+          - --enable=warning,style,performance,portability
+          - --error-exitcode=1
+          - --inline-suppr
+          - --suppress=missingIncludeSystem

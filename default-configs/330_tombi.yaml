@@ -1,0 +1,18 @@
+---
+ci:
+  skip: [tombi]
+
+repos:
+  - repo: local
+    hooks:
+      - id: tombi-formatter
+        name: Tombi TOML linter
+        entry: uvx tombi format
+        language: system
+        types: [toml]
+
+      - id: tombi-linter
+        name: Tombi TOML linter
+        entry: uvx tombi lint --error-on-warnings
+        language: system
+        types: [toml]

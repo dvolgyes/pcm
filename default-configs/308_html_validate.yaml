@@ -1,0 +1,10 @@
+---
+- repo: local
+  hooks:
+    - id: html-validate
+      name: html-validate
+      entry: html-validate
+      language: node
+      additional_dependencies:
+        - html-validate@11.5.6
+      types: [html]

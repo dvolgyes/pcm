@@ -1,0 +1,5 @@
+---
+- repo: https://github.com/google/osv-scanner
+  rev: v2.5.1
+  hooks:
+    - id: osv-scanner

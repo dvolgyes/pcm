@@ -1,13 +1,14 @@
+---
 ci:
   skip: [deptry]
 
 repos:
   - repo: local
     hooks:
-    - id: deptry
-      name: Deptry dependency checker
-      entry: uvx deptry .  -pri DEP004=tests/ -ee scripts/ -ee .venv -pmnm ruamel-yaml=ruamel,gitpython=git,loguru=loguru,tqdm=tqdm,coverage=coverage,pytest=pytest,pytest-cov=pytest_cov,pytest-xdist=pytest_xdist,protobuf=google,python-magic=magic,numpy=numpy,scipy=scipy,torch=torch,pandas=pandas,coveralls=coveralls
-      language: system
-      types: [python]
-      pass_filenames: false
-      always_run: true
+      - id: deptry
+        name: Deptry dependency checker
+        entry: uvx deptry .  -pri DEP004=tests/ -ee legacy/ -ee scripts/ -ee .venv -pmnm ruamel-yaml=ruamel,gitpython=git,loguru=loguru,tqdm=tqdm,coverage=coverage,pytest=pytest,pytest-cov=pytest_cov,pytest-xdist=pytest_xdist,protobuf=google,python-magic=magic,numpy=numpy,scipy=scipy,torch=torch,pandas=pandas,coveralls=coveralls
+        language: system
+        types: [python]
+        pass_filenames: false
+        always_run: true

@@ -1,0 +1,13 @@
+---
+ci:
+  skip: [kubeconform]
+
+repos:
+  - repo: local
+    hooks:
+      - id: kubeconform
+        name: kubeconform
+        entry: kubeconform -strict -summary -ignore-missing-schemas
+        language: system
+        files: (^|/)(k8s|kubernetes|manifests)/.*\.ya?ml$
+        types: [yaml]

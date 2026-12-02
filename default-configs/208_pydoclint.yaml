@@ -1,0 +1,5 @@
+---
+- repo: https://github.com/jsh9/pydoclint
+  rev: 0.9.1
+  hooks:
+    - id: pydoclint

@@ -1,0 +1,12 @@
+---
+- repo: https://github.com/nbQA-dev/nbQA
+  rev: 1.9.1
+  hooks:
+    - id: nbqa
+      name: mdformat (Jupyter Markdown cells)
+      files: \.ipynb$
+      types_or: [jupyter]
+      args: [mdformat, --nbqa-md]
+      additional_dependencies:
+        - mdformat==1.0.0
+        - mdformat-gfm

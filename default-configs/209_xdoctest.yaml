@@ -1,0 +1,13 @@
+---
+ci:
+  skip: [xdoctest]
+
+repos:
+  - repo: local
+    hooks:
+      - id: xdoctest
+        name: xdoctest
+        entry: uv run --with xdoctest xdoctest . all --style=google
+        language: system
+        files: \.py$
+        pass_filenames: false

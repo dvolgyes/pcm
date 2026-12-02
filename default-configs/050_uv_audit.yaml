@@ -1,8 +1,9 @@
+---
 - repo: local
   hooks:
-  - id: uv-audit
-    name: uv audit
-    entry: uv audit
-    language: system
-    files: ^uv\.lock$
-    pass_filenames: false
+    - id: uv-audit
+      name: uv audit
+      entry: uv audit
+      language: system
+      files: ^uv\.lock$
+      pass_filenames: false

@@ -1,0 +1,5 @@
+---
+- repo: https://github.com/DetachHead/basedpyright-pre-commit-mirror
+  rev: 1.39.10
+  hooks:
+    - id: basedpyright

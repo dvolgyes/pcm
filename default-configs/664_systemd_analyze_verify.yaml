@@ -1,0 +1,12 @@
+---
+ci:
+  skip: [systemd-analyze-verify]
+
+repos:
+  - repo: local
+    hooks:
+      - id: systemd-analyze-verify
+        name: systemd-analyze verify
+        entry: systemd-analyze verify
+        language: system
+        files: \.(automount|device|mount|path|scope|service|slice|socket|swap|target|timer)$

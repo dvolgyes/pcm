@@ -1,0 +1,6 @@
+---
+- repo: https://github.com/bridgecrewio/checkov.git
+  rev: 3.3.9
+  hooks:
+    - id: checkov
+      files: \.(?i:json|tf|tfvars|yaml|yml)$

@@ -1,0 +1,13 @@
+---
+ci:
+  skip: [tflint]
+
+repos:
+  - repo: local
+    hooks:
+      - id: tflint
+        name: TFLint
+        entry: tflint --recursive
+        language: system
+        files: (^|/)(\.tflint\.hcl|.*\.tf|.*\.tfvars)$
+        pass_filenames: false

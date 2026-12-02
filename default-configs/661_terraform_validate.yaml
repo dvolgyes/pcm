@@ -1,0 +1,13 @@
+---
+ci:
+  skip: [terraform-validate]
+
+repos:
+  - repo: local
+    hooks:
+      - id: terraform-validate
+        name: Terraform validate
+        entry: >-
+          bash -c 'for file in "$@"; do dirname "$file"; done | sort -u | while IFS= read -r directory; do terraform -chdir="$directory" validate || exit; done' --
+        language: system
+        files: (^|/)(\.terraform\.lock\.hcl|.*\.tf|.*\.tfvars)$

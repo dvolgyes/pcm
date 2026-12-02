@@ -1,0 +1,13 @@
+---
+ci:
+  skip: [tofu-validate]
+
+repos:
+  - repo: local
+    hooks:
+      - id: tofu-validate
+        name: OpenTofu validate
+        entry: >-
+          bash -c 'for file in "$@"; do dirname "$file"; done | sort -u | while IFS= read -r directory; do tofu -chdir="$directory" validate || exit; done' --
+        language: system
+        files: (^|/)(\.terraform\.lock\.hcl|.*\.tf|.*\.tfvars)$

@@ -1,0 +1,15 @@
+---
+ci:
+  skip: [checkstyle]
+
+repos:
+  - repo: local
+    hooks:
+      - id: checkstyle
+        name: checkstyle
+        entry: checkstyle
+        language: system
+        files: \.java$
+        args:
+          - -c
+          - config/checkstyle/checkstyle.xml

@@ -1,0 +1,7 @@
+---
+- repo: https://github.com/sqlfluff/sqlfluff
+  rev: 4.3.0
+  hooks:
+    - id: sqlfluff-lint
+      files: \.sql$
+      args: [--dialect=ansi]

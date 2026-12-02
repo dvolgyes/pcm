@@ -1,0 +1,5 @@
+---
+- repo: https://github.com/tcort/markdown-link-check
+  rev: v3.15.0
+  hooks:
+    - id: markdown-link-check

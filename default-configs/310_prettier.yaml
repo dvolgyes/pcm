@@ -1,0 +1,8 @@
+---
+- repo: https://github.com/rbubley/mirrors-prettier
+  rev: v3.9.6
+  hooks:
+    - id: prettier
+      args: [--write]
+      files: \.(?i:css|graphql|html|js|jsx|json|scss|ts|tsx|vue|yaml|yml)$
+      exclude: \.(?i:md|toml|yaml|yml)$

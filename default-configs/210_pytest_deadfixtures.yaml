@@ -1,0 +1,13 @@
+---
+ci:
+  skip: [pytest-deadfixtures]
+
+repos:
+  - repo: local
+    hooks:
+      - id: pytest-deadfixtures
+        name: pytest dead fixtures
+        entry: uv run --with pytest-deadfixtures pytest --dead-fixtures
+        language: system
+        files: (^|/)(conftest|test_.*|.*_test)\.py$
+        pass_filenames: false

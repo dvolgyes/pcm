@@ -1,0 +1,13 @@
+---
+ci:
+  skip: [govulncheck]
+
+repos:
+  - repo: local
+    hooks:
+      - id: govulncheck
+        name: govulncheck
+        entry: govulncheck ./...
+        language: system
+        files: (^|/)(go\.mod|go\.sum|.*\.go)$
+        pass_filenames: false

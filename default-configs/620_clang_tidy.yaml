@@ -1,0 +1,14 @@
+---
+ci:
+  skip: [clang-tidy]
+
+repos:
+  - repo: local
+    hooks:
+      - id: clang-tidy
+        name: clang-tidy
+        entry: clang-tidy
+        language: system
+        files: \.(c|cc|cpp|cxx)$
+        types_or: [c, c++]
+        args: [--quiet, "--warnings-as-errors=*"]

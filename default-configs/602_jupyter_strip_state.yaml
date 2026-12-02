@@ -1,0 +1,11 @@
+---
+- repo: https://github.com/kynan/nbstripout
+  rev: 0.9.1
+  hooks:
+    - id: nbstripout
+      name: Strip Jupyter outputs and transient state
+      files: \.ipynb$
+      args:
+        - --keep-id
+        - >-
+          --extra-keys=metadata.celltoolbar metadata.language_info.version metadata.toc metadata.notify_time metadata.varInspector cell.metadata.code_folding

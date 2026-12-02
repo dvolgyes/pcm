@@ -1,0 +1,13 @@
+---
+ci:
+  skip: [cargo-clippy]
+
+repos:
+  - repo: local
+    hooks:
+      - id: cargo-clippy
+        name: cargo clippy
+        entry: cargo clippy --workspace --all-targets --all-features -- -D warnings
+        language: system
+        files: (^|/)(Cargo\.(toml|lock)|.*\.rs)$
+        pass_filenames: false

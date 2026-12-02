@@ -1,5 +1,6 @@
+---
 - repo: https://github.com/PyCQA/autoflake
-  rev: v2.3.3 # Use the latest version available
+  rev: v2.3.3  # Use the latest version available
   hooks:
     - id: autoflake
       args:

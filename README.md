@@ -1,35 +1,43 @@
-# PCM — Pre-Commit Manager
+# pre-commit-manager (PCM)
 
 Assemble `.pre-commit-config.yaml` from layered hook directories.
 
-PCM lets you manage pre-commit hooks across multiple repositories using a
-three-level hierarchy: **Central**, **Project**, and **Local**. Hook
-configurations live as individual YAML files in designated directories.
-PCM resolves them into a single `.pre-commit-config.yaml` with full
-provenance tracking.
+pre-commit-manager (PCM) lets you manage pre-commit hooks across multiple repositories using a three-level hierarchy:
+**Central**, **Project**, and **Local**. Hook configurations live as individual YAML files in designated directories.
+PCM resolves them into a single `.pre-commit-config.yaml` with full provenance tracking.
 
 ## Usage
 
 ```sh
-uvx pcm --help
+uvx pre-commit-manager --help
 ```
 
-Run PCM with `uvx` so each command uses the published package without a
-persistent tool installation.
+Run PCM with `uvx` so each command uses the published package without a persistent tool installation.
+
+To install it as a persistent tool instead:
+
+```sh
+uv tool install pre-commit-manager
+pcm --help
+```
+
+The package installs two equivalent commands: `pre-commit-manager` and the short alias `pcm`. The PyPI package named
+`pcm` is an unrelated project, so `uvx pcm` does not run this tool. Use `uvx pre-commit-manager` or
+`uvx --from pre-commit-manager pcm`.
+
+Requires Python 3.12 or newer.
 
 ## What PCM Does
 
-Instead of editing `.pre-commit-config.yaml` directly, you place individual
-hook files in layered directories. PCM resolves conflicts between levels and
-renders the final config. This lets you:
+Instead of editing `.pre-commit-config.yaml` directly, you place individual hook files in layered directories. PCM
+resolves conflicts between levels and renders the final config. This lets you:
 
 - Share a **central** set of hooks across all your repositories
 - Override or extend hooks at the **project** level
 - Make **local** tweaks that stay out of version control
-- Promote common project hooks to central with `uvx pcm propose`
-- Keep hook revisions up to date with `uvx pcm update`
-- Start from the repository's `default-configs/` directory for a reasonable
-  Python-oriented central hook set
+- Promote common project hooks to central with `uvx pre-commit-manager propose`
+- Keep hook revisions up to date with `uvx pre-commit-manager update`
+- Start from the repository's `default-configs/` directory for a reasonable Python-oriented central hook set
 
 ## Hook File Format
 
@@ -49,40 +57,34 @@ Examples: `050_ruff.yaml`, `200_mypy.yaml`, `050_ruff.DISABLE`
 Each source level restricts which priorities are allowed:
 
 | Level | Range | Directory |
-| ------- | --------- | ----------------------------- |
+| -- | -- | -- |
 | Central | 100 – 999 | Specified via `--config DIR` |
 | Project | 10 – 999 | `.pre-commit-config.d/` |
 | Local | 0 – 999 | `.pre-commit-local-config.d/` |
 
-Local has the widest range, allowing it to prepend hooks before any
-project or central hook.
+Local has the widest range, allowing it to prepend hooks before any project or central hook.
 
 ### Hook File Content
 
-A hook file contains a YAML list of repo entries, exactly like the `repos:`
-section of `.pre-commit-config.yaml`:
+A hook file contains a YAML list of repo entries, exactly like the `repos:` section of `.pre-commit-config.yaml`:
 
 ```yaml
-- repo: https://github.com/astral-sh/ruff-pre-commit
-  rev: v0.15.0
-  hooks:
-  - id: ruff-check
-    args: [--fix]
-  - id: ruff-format
+  - repo: https://github.com/astral-sh/ruff-pre-commit
+    rev: v0.15.0
+    hooks:
+      - id: ruff-check
+        args: [--fix]
+      - id: ruff-format
 ```
 
 ## Resolution Rules
 
-PCM processes hooks in order: **Central → Project → Local**. For hooks
-with the same name (the `NNN_name` part):
+PCM processes hooks in order: **Central → Project → Local**. For hooks with the same name (the `NNN_name` part):
 
-1. The **highest-level** definition wins — Local overrides Project
-   overrides Central
-1. A `.DISABLE` file suppresses the hook entirely
-1. A `.yaml` file at a higher level **re-enables** a hook disabled at a
-   lower level
-1. The rendered output includes provenance comments showing where each
-   hook came from and what levels also defined it
+1. The **highest-level** definition wins — Local overrides Project overrides Central
+2. A `.DISABLE` file suppresses the hook entirely
+3. A `.yaml` file at a higher level **re-enables** a hook disabled at a lower level
+4. The rendered output includes provenance comments showing where each hook came from and what levels also defined it
 
 ## Global Options
 
@@ -95,16 +97,16 @@ These apply to all commands:
 
 ## Commands
 
-### pcm render
+### pre-commit-manager render
 
 Render `.pre-commit-config.yaml` for discovered repositories.
 
 ```
-uvx pcm render [OPTIONS]
+uvx pre-commit-manager render [OPTIONS]
 ```
 
 | Option | Description |
-| ----------------- | ------------------------------------------------------------ |
+| -- | -- |
 | `--config DIR` | Central hooks directory |
 | `--root DIR` | Root directory to scan for repos (default: `.`) |
 | `--all` | Apply to all git repos under root |
@@ -112,35 +114,36 @@ uvx pcm render [OPTIONS]
 | `--dry-run` | Print the rendered config to stdout without writing |
 | `-r, --recursive` | Include nested git repos |
 
-If neither `--all` nor `--existing-only` is given, PCM prompts you to
-choose.
+If neither `--all` nor `--existing-only` is given, PCM prompts you to choose.
 
 The rendered file includes a header warning that it is generated:
 
-```yaml
-# Generated by pcm — DO NOT EDIT manually.
-# Changes will be overwritten on next `pcm render`.
+```text
+---
+# Generated by pre-commit-manager — DO NOT EDIT manually.
+# Changes will be overwritten on next `pre-commit-manager render`.
 ```
 
-Each hook block is preceded by a comment like
-`# Source: 050_ruff.yaml [central] (also in: project)`.
+Each hook block is preceded by a comment like `# Source: 050_ruff.yaml [central] (also in: project)`.
 
 **Example:**
 
 ```sh
-uvx pcm render --config ~/hooks --root ~/projects --all --dry-run
+uvx pre-commit-manager render --config ~/hooks --root ~/projects --all --dry-run
 ```
 
-### pcm update
+### pre-commit-manager update
 
-Update `rev:` fields in hook files to the latest tags from GitHub.
+Update `rev:` fields to the latest stable published GitHub release. Repositories without GitHub release metadata fall
+back to their highest stable version tag. PCM rejects detectable version downgrades and ignores non-version and
+prerelease tags during fallback selection.
 
 ```
-uvx pcm update [OPTIONS]
+uvx pre-commit-manager update [OPTIONS]
 ```
 
 | Option | Description |
-| ----------------- | --------------------------------------------------------- |
+| -- | -- |
 | `--config DIR` | Central hooks directory |
 | `--root DIR` | Root directory to scan (default: `.`) |
 | `--all` | Update all source levels (default when nothing specified) |
@@ -150,47 +153,45 @@ uvx pcm update [OPTIONS]
 | `--dry-run` | Show what would be updated without writing |
 | `-r, --recursive` | Include nested repos |
 
-PCM caches tag lookups so the same repo URL is fetched only once per run.
-Hooks with `repo: local` are automatically skipped. Central hooks are
-processed once (not per-repo).
+PCM caches tag lookups so the same repo URL is fetched only once per run. Hooks with `repo: local` are automatically
+skipped. Central hooks are processed once (not per-repo).
 
 **Example:**
 
 ```sh
-uvx pcm update --config ~/hooks --global --dry-run
+uvx pre-commit-manager update --config ~/hooks --global --dry-run
 ```
 
-### pcm check-install
+### pre-commit-manager check-install
 
 Check which repositories have the pre-commit git hook installed.
 
 ```
-uvx pcm check-install [OPTIONS]
+uvx pre-commit-manager check-install [OPTIONS]
 ```
 
 | Option | Description |
-| ----------------- | ------------------------------------- |
+| -- | -- |
 | `--root DIR` | Root directory to scan (default: `.`) |
 | `-r, --recursive` | Include nested repos |
 
 **Example:**
 
 ```sh
-uvx pcm check-install --root ~/projects -r
+uvx pre-commit-manager check-install --root ~/projects -r
 ```
 
-### pcm simplify
+### pre-commit-manager simplify
 
-Find and remove hook files that duplicate a more generic source level.
-Also detects **variant** hooks — same name but different content — and
-offers interactive resolution.
+Find and remove hook files that duplicate a more generic source level. Also detects **variant** hooks — same name but
+different content — and offers interactive resolution.
 
 ```
-uvx pcm simplify [OPTIONS]
+uvx pre-commit-manager simplify [OPTIONS]
 ```
 
 | Option | Description |
-| ----------------- | -------------------------------------------------- |
+| -- | -- |
 | `--config DIR` | Central hooks directory |
 | `--root DIR` | Root directory to scan (default: `.`) |
 | `--dry-run` | Show what would be removed/resolved without acting |
@@ -207,27 +208,25 @@ uvx pcm simplify [OPTIONS]
 After resolving properties, you choose what to do with the override file:
 
 - `[k]eep` — keep the override as-is with resolved values
-- `[m]erge` — merge resolved values into the authority file and delete
-  the override
-- `[d]elete` — delete the override file
+- `[m]erge` — merge resolved values into the authority file and delete the override
+- `[d]` — delete the override file
 
 **Example:**
 
 ```sh
-uvx pcm simplify --config ~/hooks --root ~/projects -r
+uvx pre-commit-manager simplify --config ~/hooks --root ~/projects -r
 ```
 
-### pcm propose
+### pre-commit-manager propose
 
-Scan project and local hooks across repositories and propose promoting
-common hooks to the central config.
+Scan project and local hooks across repositories and propose promoting common hooks to the central config.
 
 ```
-uvx pcm propose [OPTIONS]
+uvx pre-commit-manager propose [OPTIONS]
 ```
 
 | Option | Description |
-| ---------------------------------------- | ----------------------------------------------------------- |
+| -- | -- |
 | `--config DIR` (required) | Central hooks directory (where proposals are written) |
 | `--root DIR` | Root directory to scan (default: `.`) |
 | `-r, --recursive` | Include nested repos |
@@ -235,27 +234,23 @@ uvx pcm propose [OPTIONS]
 | `--min-count N` | Minimum repo occurrences to trigger a proposal (default: 3) |
 | `--merge-variants / --no-merge-variants` | Merge differing hook variants (default: merge) |
 
-When variants exist and `--merge-variants` is active, PCM prompts for
-each differing property using the same `[f]requent / [l]ongest / [e]dit`
-choices as `simplify`. With `--accept-all`, it auto-picks the most
-frequent value.
+When variants exist and `--merge-variants` is active, PCM prompts for each differing property using the same
+`[f]requent / [l]ongest / [e]dit` choices as `simplify`. With `--accept-all`, it auto-picks the most frequent value.
 
 For each proposed hook, you choose an action:
 
 - `[y]es` — accept the hook into central config
 - `[n]o` — skip this hook
 - `[ya]` — accept and delete matching copies from source repos
-- `[yp]` — accept and delete all copies (even if they differ) from
-  source repos
-- `[d]elete` — delete this hook from all source repos without promoting
+- `[yp]` — accept and delete all copies (even if they differ) from source repos
+- `[d]` — delete this hook from all source repos without promoting
 
-Hooks already present in the target central file are skipped
-automatically.
+Hooks already present in the target central file are skipped automatically.
 
 **Example:**
 
 ```sh
-uvx pcm propose --config ~/hooks --root ~/projects -r --min-count 2
+uvx pre-commit-manager propose --config ~/hooks --root ~/projects -r --min-count 2
 ```
 
 ## Walkthrough
@@ -301,20 +296,19 @@ Render the config:
 
 ```sh
 cd ~/myproject
-uvx pcm render --config ~/central-hooks
+uvx pre-commit-manager render --config ~/central-hooks
 ```
 
-This produces `.pre-commit-config.yaml` with both ruff and mypy, each
-annotated with its source.
+This produces `.pre-commit-config.yaml` with both ruff and mypy, each annotated with its source.
 
 Update all hook revisions to latest:
 
 ```sh
-uvx pcm update --config ~/central-hooks
+uvx pre-commit-manager update --config ~/central-hooks
 ```
 
 Once you have several projects using the same mypy hook, promote it:
 
 ```sh
-uvx pcm propose --config ~/central-hooks --root ~/projects -r --min-count 2
+uvx pre-commit-manager propose --config ~/central-hooks --root ~/projects -r --min-count 2
 ```

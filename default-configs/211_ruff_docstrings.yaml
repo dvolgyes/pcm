@@ -1,0 +1,12 @@
+---
+- repo: https://github.com/astral-sh/ruff-pre-commit
+  rev: v0.16.3
+  hooks:
+    - id: ruff-check
+      name: ruff-docstrings
+      args:
+        - --fix
+        - --select=D
+        - --config
+        - lint.pydocstyle.convention = "google"
+      exclude: (^|/)(tests?|testing)/|\.ipynb$

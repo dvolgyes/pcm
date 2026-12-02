@@ -1,0 +1,5 @@
+---
+- repo: https://github.com/rstcheck/rstcheck
+  rev: v6.3.0
+  hooks:
+    - id: rstcheck

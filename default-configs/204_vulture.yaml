@@ -1,0 +1,6 @@
+---
+- repo: https://github.com/jendrikseipp/vulture
+  rev: v2.16
+  hooks:
+    - id: vulture
+      args: [., --exclude, '*/.*', --min-confidence=100]

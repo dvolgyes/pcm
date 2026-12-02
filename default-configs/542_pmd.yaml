@@ -1,0 +1,16 @@
+---
+ci:
+  skip: [pmd]
+
+repos:
+  - repo: local
+    hooks:
+      - id: pmd
+        name: pmd
+        entry: pmd check
+        language: system
+        files: \.java$
+        args:
+          - -R
+          - rulesets/java/quickstart.xml
+          - -d

@@ -1,0 +1,14 @@
+---
+ci:
+  skip: [helm-lint]
+
+repos:
+  - repo: local
+    hooks:
+      - id: helm-lint
+        name: Helm lint
+        entry: >-
+          bash -c 'find . -name .git -prune -o -name Chart.yaml -exec dirname {} \; | sort -u | xargs -r -n1 helm lint' --
+        language: system
+        files: (^|/)(Chart\.yaml|values[^/]*\.ya?ml|templates/.*\.ya?ml)$
+        pass_filenames: false
