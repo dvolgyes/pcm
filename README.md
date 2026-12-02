@@ -54,15 +54,15 @@ Examples: `050_ruff.yaml`, `200_mypy.yaml`, `050_ruff.DISABLE`
 
 ### Priority Ranges
 
-Each source level restricts which priorities are allowed:
+Every source level accepts priorities from `000` to `999`:
 
 | Level | Range | Directory |
 | -- | -- | -- |
-| Central | 100 – 999 | Specified via `--config DIR` |
-| Project | 10 – 999 | `.pre-commit-config.d/` |
-| Local | 0 – 999 | `.pre-commit-local-config.d/` |
+| Central | 000 – 999 | Specified via `--config DIR` |
+| Project | 000 – 999 | `.pre-commit-config.d/` |
+| Local | 000 – 999 | `.pre-commit-local-config.d/` |
 
-Local has the widest range, allowing it to prepend hooks before any project or central hook.
+Hooks render in ascending priority order, so any level can place a hook before or after hooks from other levels.
 
 ### Hook File Content
 
